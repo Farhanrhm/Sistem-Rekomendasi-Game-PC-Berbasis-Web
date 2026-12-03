@@ -8,6 +8,9 @@ diversification via Levenshtein distance, and Explainable AI (XAI) extraction.
 
 from typing import Any, Dict, List, Optional, Tuple, Union
 from functools import lru_cache
+from urllib.parse import urlparse
+import hashlib
+import hmac
 import html
 import math
 import os
@@ -29,6 +32,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import linear_kernel
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024  # 64 KB payload limit against oversized POST DoS
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 # Fallback to in-memory storage if Redis URI is not configured in the environment.
@@ -41,7 +45,30 @@ limiter: Limiter = Limiter(
     storage_uri=RATELIMIT_STORAGE_URI
 )
 
-CORS(app, resources={r"/api/*": {"origins": ["http://localhost:5000", "http://127.0.0.1:5000", "https://levelfind.vercel.app"]}})
+
+def _get_allowed_origins() -> List[str]:
+    """Resolve CORS allowed origins from environment with safe Vercel/local defaults."""
+    raw_origins = os.environ.get("ALLOWED_ORIGINS", "").strip()
+    if raw_origins:
+        return [o.strip().rstrip("/") for o in raw_origins.split(",") if o.strip()]
+    prod_origins = [
+        "https://www.levelfind.my.id",
+        "https://levelfind.my.id",
+        "https://levelfind.vercel.app",
+    ]
+    if os.environ.get("VERCEL"):
+        origins = list(prod_origins)
+        for env_key in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"):
+            vercel_host = os.environ.get(env_key, "").strip()
+            if vercel_host:
+                parsed_v = urlparse(vercel_host if "://" in vercel_host else f"https://{vercel_host}")
+                if parsed_v.scheme == "https" and parsed_v.netloc:
+                    origins.append(f"https://{parsed_v.netloc}")
+        return list(dict.fromkeys(origins))
+    return ["http://localhost:5000", "http://127.0.0.1:5000"] + prod_origins
+
+
+CORS(app, resources={r"/api/*": {"origins": _get_allowed_origins(), "methods": ["GET", "POST"]}})
 
 
 @app.after_request
@@ -58,16 +85,18 @@ def set_secure_headers(response: Response) -> Response:
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Permissions-Policy'] = 'geolocation=(), microphone=(), camera=()'
-    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    if request.is_secure:
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
 
-    # Content Security Policy (CSP): Whitelist trusted CDNs, Steam assets, Google fonts, and inline styles/scripts
+    # Content Security Policy (CSP): Strict script-src without 'unsafe-inline', trusted CDNs & Steam assets
     csp_directives = [
         "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' https://code.jquery.com https://cdnjs.cloudflare.com",
+        "script-src 'self' https://code.jquery.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
         "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
         "img-src 'self' data: https://cdn.akamai.steamstatic.com https://shared.akamai.steamstatic.com https://shared.cloudflare.steamstatic.com https://shared.fastly.steamstatic.com https://avatars.steamstatic.com",
         "connect-src 'self'",
+        "object-src 'none'",
         "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'"
@@ -82,7 +111,8 @@ def set_secure_headers(response: Response) -> Response:
 def sanitize_input(user_input: Optional[str]) -> str:
     """Sanitize user search queries to prevent Cross-Site Scripting (XSS) and injection.
 
-    Uses iterative regex stripping to eliminate nested or malformed HTML tags.
+    Pre-truncates oversized input and uses iterative regex stripping to eliminate
+    nested or malformed HTML tags.
 
     Args:
         user_input (Optional[str]): Raw input string received from query parameters or form data.
@@ -92,14 +122,124 @@ def sanitize_input(user_input: Optional[str]) -> str:
     """
     if not user_input or not isinstance(user_input, str):
         return ""
+    # Pre-truncate before unescape/regex loop to prevent CPU exhaustion on oversized strings
+    raw_bounded = user_input[:500]
     # Strip null-bytes and dangerous ASCII control characters (0-8, 11-31, 127)
-    sanitized = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', user_input)
+    sanitized = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', raw_bounded)
     clean_str = html.unescape(sanitized)
     prev = None
     while prev != clean_str:
         prev = clean_str
         clean_str = re.sub(r'<[^>]*>', '', clean_str)
+    clean_str = clean_str.replace('<', '').replace('>', '')
     return clean_str.strip()[:100]
+
+
+TRUSTED_IMAGE_HOSTS = frozenset({
+    "cdn.akamai.steamstatic.com",
+    "shared.akamai.steamstatic.com",
+    "shared.cloudflare.steamstatic.com",
+    "shared.fastly.steamstatic.com",
+    "avatars.steamstatic.com",
+})
+
+
+def sanitize_image_url(raw_url: Any, appid: int = 0) -> str:
+    """Validate Steam image URL against trusted HTTPS hosts and CSS-safe characters.
+
+    Rejects non-HTTPS schemes, untrusted hosts, quotes, parentheses, backslashes,
+    whitespace, and ASCII control characters so the URL is safe in both <img> src
+    and CSS url('...').
+    """
+    fallback_url = (
+        f"https://cdn.akamai.steamstatic.com/steam/apps/{appid}/header.jpg"
+        if isinstance(appid, int) and appid > 0
+        else ""
+    )
+    if raw_url is None:
+        return fallback_url
+    try:
+        if pd.isna(raw_url):
+            return fallback_url
+    except (TypeError, ValueError):
+        pass
+
+    url_str = str(raw_url).strip()
+    if not url_str or url_str.lower() == 'nan':
+        return fallback_url
+
+    # Reject quotes, parentheses, backslashes, whitespace, and control characters
+    if re.search(r'[\'"()\\\s\x00-\x1f\x7f]', url_str):
+        return fallback_url
+
+    parsed = urlparse(url_str)
+    if (
+        parsed.scheme != 'https'
+        or (parsed.hostname or '').lower() not in TRUSTED_IMAGE_HOSTS
+        or parsed.port is not None
+        or parsed.username is not None
+        or parsed.password is not None
+        or not parsed.path.startswith('/')
+    ):
+        return fallback_url
+
+    return url_str
+
+
+def _get_safe_base_url() -> str:
+    """Return a validated, canonical base URL for robots.txt and sitemap.xml."""
+    env_url = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if env_url:
+        parsed = urlparse(env_url)
+        if parsed.scheme in ("http", "https") and parsed.netloc and not re.search(r'[\s\'"<>\\]', env_url):
+            return f"{parsed.scheme}://{parsed.netloc}"
+
+    trusted_hosts = {
+        "www.levelfind.my.id",
+        "levelfind.my.id",
+        "levelfind.vercel.app",
+        "localhost:5000",
+        "127.0.0.1:5000",
+        "localhost",
+        "127.0.0.1",
+    }
+    for env_key in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"):
+        vercel_host = os.environ.get(env_key, "").strip()
+        if vercel_host:
+            parsed_v = urlparse(vercel_host if "://" in vercel_host else f"https://{vercel_host}")
+            if parsed_v.netloc:
+                trusted_hosts.add(parsed_v.netloc.lower())
+
+    req_host = (request.host or "").strip().lower()
+    if req_host in trusted_hosts:
+        scheme = "https" if request.is_secure else "http"
+        return f"{scheme}://{req_host}"
+
+    return "https://www.levelfind.my.id"
+
+
+def _build_game_json_ld(game: Dict[str, Any]) -> Dict[str, Any]:
+    """Build a structured Schema.org VideoGame JSON-LD object."""
+    raw_desc = str(game.get('short_description', '') or '').strip()
+    if raw_desc and raw_desc.lower() != 'nan':
+        clean_desc = re.sub(r'<[^>]*>', '', html.unescape(raw_desc)).strip()
+    else:
+        clean_desc = ""
+    if not clean_desc:
+        clean_desc = "Game PC di LevelFind"
+
+    return {
+        "@context": "https://schema.org",
+        "@type": "VideoGame",
+        "name": str(game.get('name', '')),
+        "description": clean_desc,
+        "image": str(game.get('header_image', '')),
+        "offers": {
+            "@type": "Offer",
+            "price": f"{safe_float(game.get('price', 0.0), 0.0):.2f}",
+            "priceCurrency": "USD"
+        }
+    }
 
 
 def safe_float(value: Any, default: float = 0.0) -> float:
@@ -163,10 +303,48 @@ def _rank_substring_matches(df_target: pd.DataFrame, term: str) -> pd.DataFrame:
 BASE_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
 
+def _load_checksum_manifest(models_dir: str) -> Dict[str, str]:
+    """Parse SHA-256 checksum manifest located at models/checksums.sha256."""
+    manifest_path = os.path.join(models_dir, 'checksums.sha256')
+    checksums: Dict[str, str] = {}
+    with open(manifest_path, 'r', encoding='utf-8') as f:
+        for raw_line in f:
+            line = raw_line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = line.split()
+            if len(parts) >= 2:
+                digest_hex = parts[0].lower()
+                filename = os.path.basename(parts[1].lstrip('*'))
+                checksums[filename] = digest_hex
+    return checksums
+
+
+def _verify_file_sha256(filepath: str, expected_hex: str) -> bool:
+    """Verify a local file's SHA-256 digest using constant-time comparison."""
+    hasher = hashlib.sha256()
+    with open(filepath, 'rb') as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b''):
+            hasher.update(chunk)
+    return hmac.compare_digest(hasher.hexdigest().lower(), expected_hex.lower())
+
+
+def _safe_load_verified_pickle(models_dir: str, filename: str, expected_hashes: Dict[str, str]) -> Any:
+    """Verify SHA-256 checksum against manifest before unpickling a trusted local artifact."""
+    expected_hex = expected_hashes.get(filename)
+    if not expected_hex:
+        raise ValueError(f"Checksum untuk '{filename}' tidak ditemukan di models/checksums.sha256.")
+    filepath = os.path.join(models_dir, filename)
+    if not _verify_file_sha256(filepath, expected_hex):
+        raise ValueError(f"Integritas checksum SHA-256 gagal untuk '{filename}'.")
+    with open(filepath, 'rb') as f:
+        return pickle.load(f)
+
+
 def load_model_artifacts(
     base_dir: str = BASE_DIR
 ) -> Tuple[Optional[pd.DataFrame], Optional[csr_matrix], Optional[TfidfVectorizer], Optional[pd.Series]]:
-    """Load pre-trained recommendation data artifacts from disk into RAM.
+    """Load pre-trained recommendation data artifacts from disk into RAM after SHA-256 verification.
 
     Args:
         base_dir (str, optional): Root directory containing the models folder. Defaults to BASE_DIR.
@@ -175,25 +353,23 @@ def load_model_artifacts(
         Tuple[Optional[pd.DataFrame], Optional[csr_matrix], Optional[TfidfVectorizer], Optional[pd.Series]]:
             Loaded DataFrame, Sparse TF-IDF CSR Matrix, fitted Vectorizer, and Title-to-Index Series.
     """
-    print("[LAZY LOADING] Memuat file model .pkl ke dalam RAM peladen...")
+    print("[LAZY LOADING] Memverifikasi checksum SHA-256 dan memuat file model .pkl ke dalam RAM peladen...")
     loaded_df = None
     loaded_matrix = None
     loaded_vec = None
     loaded_indices = None
 
     try:
-        with open(os.path.join(base_dir, 'models', 'game_data.pkl'), 'rb') as f:
-            loaded_df = pickle.load(f)
-        with open(os.path.join(base_dir, 'models', 'tfidf_matrix.pkl'), 'rb') as f:
-            loaded_matrix = pickle.load(f)
-        with open(os.path.join(base_dir, 'models', 'tfidf_vectorizer.pkl'), 'rb') as f:
-            loaded_vec = pickle.load(f)
-        with open(os.path.join(base_dir, 'models', 'indices.pkl'), 'rb') as f:
-            loaded_indices = pickle.load(f)
-        print("[OK] Model dan data sparse TF-IDF berhasil dimuat ke RAM peladen!")
+        models_dir = os.path.join(base_dir, 'models')
+        expected_hashes = _load_checksum_manifest(models_dir)
+        loaded_df = _safe_load_verified_pickle(models_dir, 'game_data.pkl', expected_hashes)
+        loaded_matrix = _safe_load_verified_pickle(models_dir, 'tfidf_matrix.pkl', expected_hashes)
+        loaded_vec = _safe_load_verified_pickle(models_dir, 'tfidf_vectorizer.pkl', expected_hashes)
+        loaded_indices = _safe_load_verified_pickle(models_dir, 'indices.pkl', expected_hashes)
+        print("[OK] Model dan data sparse TF-IDF berhasil diverifikasi & dimuat ke RAM peladen!")
     except Exception as e:
-        print(f"[ERROR] Error memuat file model .pkl: {e}")
-        print("Harap pastikan Anda sudah menjalankan build_model.py terlebih dahulu.")
+        print(f"[ERROR] Error memverifikasi/memuat file model .pkl: {e}")
+        print("Harap pastikan file models/*.pkl dan models/checksums.sha256 valid.")
 
     return loaded_df, loaded_matrix, loaded_vec, loaded_indices
 
@@ -645,14 +821,15 @@ def _cached_get_recommendations(
             if cand_rating_score == 0 and cand_tot > 0:
                 cand_rating_score = round((cand_pos / cand_tot) * 100, 1)
 
+            cand_appid = safe_int(cand_row.get('steam_appid', 0), 0)
             rec_item = {
                 'game_title': str(cand_name),
-                'steam_appid': safe_int(cand_row.get('steam_appid', 0), 0),
+                'steam_appid': cand_appid,
                 'name': str(cand_name),
                 'price': safe_float(cand_row.get('price', 0.0), 0.0),
                 'genres': str(cand_row['genres']),
                 'tags': str(cand_row['tags']),
-                'header_image': str(cand_row['header_image']),
+                'header_image': sanitize_image_url(cand_row.get('header_image', ''), cand_appid),
                 'short_description': str(cand_row['short_description']),
                 'detailed_description': str(cand_row['detailed_description']),
                 'rating_score': cand_rating_score,
@@ -691,13 +868,14 @@ def _cached_get_recommendations(
     if target_rating_score == 0 and target_tot_val > 0:
         target_rating_score = round((target_pos_val / target_tot_val) * 100, 1)
 
+    target_appid = safe_int(target_row.get('steam_appid', 0), 0)
     target_data = {
-        'steam_appid': safe_int(target_row.get('steam_appid', 0), 0),
+        'steam_appid': target_appid,
         'name': str(target_row['name']),
         'price': safe_float(target_row.get('price', 0.0), 0.0),
         'genres': str(target_row['genres']),
         'tags': str(target_row['tags']),
-        'header_image': str(target_row['header_image']),
+        'header_image': sanitize_image_url(target_row.get('header_image', ''), target_appid),
         'short_description': str(target_row['short_description']),
         'detailed_description': str(target_row['detailed_description']),
         'rating_score': target_rating_score,
@@ -797,6 +975,7 @@ def home() -> str:
         top_n=top_n,
         actual_title=target_game['name'] if target_game else search_query,
         target_game=target_game,
+        json_ld=_build_game_json_ld(target_game) if target_game else None,
         recommendations=recommendations if target_game else None,
         suggestions=suggestions,
         corrected_from=corrected_from,
@@ -811,7 +990,8 @@ def robots_txt() -> Tuple[str, int, Dict[str, str]]:
     Returns:
         Tuple[str, int, Dict[str, str]]: Plain text response, HTTP status, and headers.
     """
-    content = "User-agent: *\nAllow: /\nSitemap: " + request.url_root.rstrip('/') + "/sitemap.xml\n"
+    base_url = re.sub(r'[\r\n]', '', _get_safe_base_url())
+    content = f"User-agent: *\nAllow: /\nSitemap: {base_url}/sitemap.xml\n"
     return content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
 
 
@@ -822,10 +1002,11 @@ def sitemap_xml() -> Tuple[str, int, Dict[str, str]]:
     Returns:
         Tuple[str, int, Dict[str, str]]: XML payload, HTTP status code, and Content-Type headers.
     """
+    safe_loc = html.escape(f"{_get_safe_base_url()}/", quote=True)
     xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>{request.url_root.rstrip('/')}/</loc>
+    <loc>{safe_loc}</loc>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
@@ -905,6 +1086,22 @@ def api_recommend() -> Tuple[Response, int]:
         'status': 'success',
         'data': result
     }), 200
+
+
+@app.errorhandler(400)
+def bad_request_handler(e: Any) -> Tuple[Union[Response, str], int]:
+    """Handle malformed requests safely without leaking internals."""
+    if request.path.startswith('/api/'):
+        return jsonify({'status': 'error', 'message': 'Permintaan tidak valid.'}), 400
+    return render_template('index.html', error="Permintaan tidak valid."), 400
+
+
+@app.errorhandler(413)
+def payload_too_large_handler(e: Any) -> Tuple[Union[Response, str], int]:
+    """Handle oversized request payloads cleanly."""
+    if request.path.startswith('/api/'):
+        return jsonify({'status': 'error', 'message': 'Ukuran payload melebihi batas maksimum yang diizinkan.'}), 413
+    return render_template('index.html', error="Ukuran permintaan terlalu besar."), 413
 
 
 @app.errorhandler(429)

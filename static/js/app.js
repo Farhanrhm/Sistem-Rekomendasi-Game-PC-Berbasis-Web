@@ -846,7 +846,7 @@ $(document).ready(function() {
             return `
                 <a href="/?q=${queryParam}" class="preview-mini-card p-card-${idx + 1}" title="Cari rekomendasi ${safeTitle}">
                     <div class="p-card-thumb">
-                        <img src="${g.img}" alt="${safeTitle}" loading="lazy" width="90" height="34" onerror="this.classList.add('img-error')">
+                        <img src="${g.img}" alt="${safeTitle}" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                     </div>
                     <div class="p-card-details">
                         <span class="p-card-title">${safeTitle}</span>
@@ -1201,10 +1201,11 @@ $(document).ready(function() {
 
         function buildBadgeHtml(item) {
             let label = item.type === 'Genre' ? `Genre: ${escapeHtml(item.name)}` : escapeHtml(item.name);
-            let hasPct = (item.pct !== null && item.pct !== undefined && item.pct > 0);
+            let parsedPct = Number(item.pct);
+            let hasPct = (item.pct !== null && item.pct !== undefined && Number.isFinite(parsedPct) && parsedPct > 0);
             let badgeClass = hasPct ? 'xai-badge-with-score' : 'xai-badge-no-score';
             let pctText = hasPct 
-                ? ` <span class="badge-pct" style="opacity: 0.9; font-size: 0.85em; font-weight: 600; margin-left: 4px;">· ${item.pct}%</span>` 
+                ? ` <span class="badge-pct" style="opacity: 0.9; font-size: 0.85em; font-weight: 600; margin-left: 4px;">· ${Math.round(parsedPct)}%</span>` 
                 : '';
             return `<span class="${badgeClass}">${label}${pctText}</span>`;
         }
@@ -1296,7 +1297,16 @@ $(document).ready(function() {
 
         let matchInfo = getMatchTier(simPct);
 
-        $('#gmodal-img').attr('src', image);
+        const gmodalImg = document.getElementById('gmodal-img');
+        if (gmodalImg) {
+            delete gmodalImg.dataset.fallbackApplied;
+            if (appid) {
+                gmodalImg.setAttribute('data-fallback-src', 'https://cdn.akamai.steamstatic.com/steam/apps/' + encodeURIComponent(appid) + '/capsule_616x353.jpg');
+            } else {
+                gmodalImg.removeAttribute('data-fallback-src');
+            }
+            gmodalImg.setAttribute('src', image);
+        }
         $('#gmodal-title').text(name);
         $('#gmodal-match').text(simPct + '%').attr('class', 'match-badge ' + matchInfo.badgeClass);
 

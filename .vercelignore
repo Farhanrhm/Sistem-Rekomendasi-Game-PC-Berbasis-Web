@@ -16,3 +16,4 @@ env/
 .git/
 models/*_old*
 models/*_old*.pkl
+tests/

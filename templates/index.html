@@ -25,46 +25,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.13">
-    
-    <script>
-        (function() {
-            var s = localStorage.getItem("lf-theme");
-            var pl = window.matchMedia("(prefers-color-scheme: light)").matches;
-            if (s === "light" || (!s && pl)) {
-                document.documentElement.setAttribute("data-theme", "light");
-            }
-            var l = localStorage.getItem("lf-lang");
-            if (l === "en" || l === "id") {
-                document.documentElement.setAttribute("lang", l);
-            }
-            if (l === "en") {
-                document.addEventListener("DOMContentLoaded", function() {
-                    var m = document.querySelector('#mini-search input');
-                    if (m) { m.placeholder = "Search game..."; m.setAttribute('placeholder', "Search game..."); }
-                    var g = document.getElementById('game_input');
-                    if (g) { g.placeholder = "e.g., Elden Ring, Palworld..."; g.setAttribute('placeholder', "e.g., Elden Ring, Palworld..."); }
-                });
-            }
-        })();
-    </script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.14">
+    <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.14"></script>
 
-    {% if target_game %}
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "VideoGame",
-      "name": "{{ target_game['name'] | escape }}",
-      "description": "{% if target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | escape }}{% else %}Game PC di LevelFind{% endif %}",
-      "image": "{{ target_game['header_image'] if target_game['header_image'] else '' }}",
-      "offers": {
-        "@type": "Offer",
-        "price": "{{ '%.2f'|format(target_game['price']) if target_game['price'] is defined and target_game['price'] is not none else '0.00' }}",
-        "priceCurrency": "USD"
-      }
-    }
-    </script>
+    {% if json_ld %}
+    <script type="application/ld+json">{{ json_ld | tojson }}</script>
     {% endif %}
 </head>
 <body>
@@ -179,7 +145,7 @@
                 <div class="hero-preview-stack" id="hero-preview-stack">
                     <a href="/?q=Elden+Ring" class="preview-mini-card p-card-1" title="Cari rekomendasi Elden Ring">
                         <div class="p-card-thumb">
-                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1245620/capsule_231x87.jpg" alt="Elden Ring" loading="lazy" width="90" height="34" onerror="this.classList.add('img-error')">
+                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1245620/capsule_231x87.jpg" alt="Elden Ring" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                         </div>
                         <div class="p-card-details">
                             <span class="p-card-title">Elden Ring</span>
@@ -192,7 +158,7 @@
 
                     <a href="/?q=Cyberpunk+2077" class="preview-mini-card p-card-2" title="Cari rekomendasi Cyberpunk 2077">
                         <div class="p-card-thumb">
-                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1091500/capsule_231x87.jpg" alt="Cyberpunk 2077" loading="lazy" width="90" height="34" onerror="this.classList.add('img-error')">
+                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1091500/capsule_231x87.jpg" alt="Cyberpunk 2077" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                         </div>
                         <div class="p-card-details">
                             <span class="p-card-title">Cyberpunk 2077</span>
@@ -205,7 +171,7 @@
 
                     <a href="/?q=Hades" class="preview-mini-card p-card-3" title="Cari rekomendasi Hades">
                         <div class="p-card-thumb">
-                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg" alt="Hades" loading="lazy" width="90" height="34" onerror="this.classList.add('img-error')">
+                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg" alt="Hades" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                         </div>
                         <div class="p-card-details">
                             <span class="p-card-title">Hades</span>
@@ -250,7 +216,7 @@
                     <div class="spotlight-img-wrap" style="--bg-img: url('{{ row['header_image'] }}');">
                         <span class="spotlight-label" data-i18n="main-game">Main Game</span>
                         <img src="{{ row['header_image'] }}" alt="{{ row['name'] }}" loading="lazy" width="616" height="353"
-                             onerror="this.onerror=null; let fb='https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg'; this.src=fb; this.parentElement.style.setProperty('--bg-img', 'url('+fb+')');">
+                             data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg" data-update-bg="true">
                     </div>
                     <div class="spotlight-info">
                         <h2>{{ row['name'] }}</h2>
@@ -407,7 +373,7 @@
                          data-exp-en="{{ row['xai_explanation']['xai_text_en'] if 'xai_explanation' in row and 'xai_text_en' in row['xai_explanation'] else row['xai_text_en'] if 'xai_text_en' in row else '' }}">
                         <div class="rec-card-img">
                             <img src="{{ row['header_image'] }}" alt="{{ row['name'] }}" loading="lazy" width="616" height="353"
-                                 onerror="this.onerror=null;this.src='https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg';">
+                                 data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg">
                             {% if sim >= 80 %}
                                 {% set badge_class = "badge-match-high" %}
                             {% elif sim >= 60 %}
@@ -593,7 +559,7 @@
         <i class="fas fa-arrow-up"></i>
     </button>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="{{ url_for('static', filename='js/app.js') }}?v=2.13"></script></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v=2.14"></script>
 </body>
 </html>
