@@ -24,10 +24,12 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.14">
-    <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.14"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.15">
+    <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.15"></script>
 
     {% if json_ld %}
     <script type="application/ld+json">{{ json_ld | tojson }}</script>
@@ -118,7 +120,7 @@
                 </div>
                 <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-1);" data-i18n="not-found-title">Game Tidak Ditemukan</h3>
                 <p style="font-size: 0.88rem; color: var(--text-2); max-width: 440px; margin: 0 auto 0.8rem; line-height: 1.6;" data-i18n="not-found-sub">Coba periksa kembali ejaan Anda atau masukkan judul game populer lain.</p>
-                <div class="error-msg" data-search-query="{{ search_query }}" style="margin-top: 0.2rem; margin-bottom: 1.2rem;"><i class="fas fa-exclamation-circle"></i> <span class="error-text">{{ error }}</span></div>
+                <div class="error-msg" data-search-query="{{ search_query }}"{% if error_type %} data-error-type="{{ error_type }}"{% endif %} style="margin-top: 0.2rem; margin-bottom: 1.2rem;"><i class="fas fa-exclamation-circle"></i> <span class="error-text">{{ error }}</span></div>
                 
                 {% if suggestions %}
                 <div style="margin-top: 1.2rem; width: 100%; border-top: 1px dashed var(--border-md); padding-top: 1.2rem;">
@@ -559,7 +561,7 @@
         <i class="fas fa-arrow-up"></i>
     </button>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="{{ url_for('static', filename='js/app.js') }}?v=2.14"></script>
+    <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.15"></script>
 </body>
 </html>

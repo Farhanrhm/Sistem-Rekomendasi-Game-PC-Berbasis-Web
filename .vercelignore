@@ -16,4 +16,5 @@ env/
 .git/
 models/*_old*
 models/*_old*.pkl
+models/cosine_sim.pkl
 tests/

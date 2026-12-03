@@ -16,6 +16,7 @@ import math
 import os
 import pickle
 import re
+import threading
 import time
 import zlib
 
@@ -374,8 +375,32 @@ def load_model_artifacts(
     return loaded_df, loaded_matrix, loaded_vec, loaded_indices
 
 
-# Initialize in-memory model instances on server startup
-df, tfidf_matrix, tfidf_vectorizer, indices = load_model_artifacts()
+# True lazy-loaded model state guarded by double-checked locking
+_model_lock = threading.Lock()
+_models_loaded: bool = False
+df: Optional[pd.DataFrame] = None
+tfidf_matrix: Optional[csr_matrix] = None
+tfidf_vectorizer: Optional[TfidfVectorizer] = None
+indices: Optional[pd.Series] = None
+
+
+def ensure_models_loaded(base_dir: str = BASE_DIR) -> bool:
+    """Lazily verify SHA-256 and load model artifacts once using double-checked locking."""
+    global df, tfidf_matrix, tfidf_vectorizer, indices, _models_loaded
+    if _models_loaded and df is not None and tfidf_matrix is not None and tfidf_vectorizer is not None:
+        return True
+    with _model_lock:
+        if _models_loaded and df is not None and tfidf_matrix is not None and tfidf_vectorizer is not None:
+            return True
+        loaded_df, loaded_matrix, loaded_vec, loaded_indices = load_model_artifacts(base_dir=base_dir)
+        if loaded_df is not None and loaded_matrix is not None and loaded_vec is not None:
+            df = loaded_df
+            tfidf_matrix = loaded_matrix
+            tfidf_vectorizer = loaded_vec
+            indices = loaded_indices
+            _models_loaded = True
+            return True
+        return False
 
 
 def calc_edit_distance_ratio(title1: str, title2: str) -> float:
@@ -921,24 +946,26 @@ def get_recommendations_data(
     Returns:
         Tuple[Optional[Dict[str, Any]], Optional[str]]: Result payload or error message.
     """
-    if df is None or tfidf_matrix is None:
-        return None, "Model belum dimuat ke RAM peladen."
+    if not ensure_models_loaded():
+        return {'error_type': 'model_unavailable'}, "Layanan rekomendasi sedang tidak tersedia karena model belum dapat dimuat."
     query_clean = sanitize_input(title).lower().strip()
     return _cached_get_recommendations(query_clean, top_n)
 
 
 @app.route('/', methods=['GET', 'POST'])
 @limiter.limit("30 per minute")
-def home() -> str:
+def home() -> Union[str, Tuple[str, int]]:
     """Handle home page rendering and recommendation queries via GET or POST.
 
     Returns:
-        str: Rendered HTML template index.html.
+        Union[str, Tuple[str, int]]: Rendered HTML template index.html (with optional HTTP status).
     """
     search_query = ""
     error = None
+    error_type = None
     target_game = None
     recommendations = None
+    status_code = 200
 
     raw_top_n = request.form.get('top_n', type=int) or request.args.get('top_n', type=int) or 12
     # Security: whitelist valid top_n to prevent memory exhaustion / DoS
@@ -957,7 +984,10 @@ def home() -> str:
         result, error_msg = get_recommendations_data(search_query, top_n=top_n)
         if error_msg:
             error = error_msg
-            if isinstance(result, dict) and result.get('fuzzy_suggestions'):
+            if isinstance(result, dict) and result.get('error_type') == 'model_unavailable':
+                error_type = 'model_unavailable'
+                status_code = 503
+            elif isinstance(result, dict) and result.get('fuzzy_suggestions'):
                 suggestions = result['fuzzy_suggestions']
             else:
                 suggestions = popular_suggestions
@@ -969,7 +999,7 @@ def home() -> str:
             # Prepend target game as index 0 item for Jinja template rendering compatibility
             recommendations = [target_game] + rec_list
 
-    return render_template(
+    rendered = render_template(
         'index.html',
         search_query=search_query,
         top_n=top_n,
@@ -979,8 +1009,10 @@ def home() -> str:
         recommendations=recommendations if target_game else None,
         suggestions=suggestions,
         corrected_from=corrected_from,
-        error=error
+        error=error,
+        error_type=error_type
     )
+    return (rendered, status_code) if status_code != 200 else rendered
 
 
 @app.route('/robots.txt', methods=['GET'])
@@ -1016,18 +1048,23 @@ def sitemap_xml() -> Tuple[str, int, Dict[str, str]]:
 
 @app.route('/api/search-suggestions', methods=['GET'])
 @limiter.limit("60 per minute")
-def api_search_titles() -> Response:
+def api_search_titles() -> Union[Response, Tuple[Response, int]]:
     """Provide title suggestions for frontend search autocomplete.
 
     Accepts 'term' or 'q' parameter and performs substring search followed by fuzzy fallback.
 
     Returns:
-        Response: JSON array containing up to 7 matching game titles.
+        Union[Response, Tuple[Response, int]]: JSON array containing up to 7 matching game titles, or 503 on model failure.
     """
     raw_query = request.args.get('term', '').strip() or request.args.get('q', '').strip()
     query = sanitize_input(raw_query).lower()[:50]
-    if not query or df is None:
+    if not query:
         return jsonify([])
+    if not ensure_models_loaded() or df is None:
+        return jsonify({
+            'status': 'error',
+            'message': 'Layanan rekomendasi sedang tidak tersedia karena model belum dapat dimuat.'
+        }), 503
 
     matches = df[df['name'].fillna('').str.lower().str.contains(query, regex=False, na=False)]['name'].head(7).tolist()
     if not matches:
@@ -1075,8 +1112,14 @@ def api_recommend() -> Tuple[Response, int]:
 
     result, error_msg = get_recommendations_data(game_title, top_n=top_n)
     if error_msg:
+        is_unavailable = isinstance(result, dict) and result.get('error_type') == 'model_unavailable'
         is_not_found = (isinstance(result, dict) and result.get('error_type') == 'not_found') or ('tidak ditemukan' in error_msg)
-        status_code = 404 if is_not_found else 500
+        if is_unavailable:
+            status_code = 503
+        elif is_not_found:
+            status_code = 404
+        else:
+            status_code = 500
         error_payload: Dict[str, Any] = {'status': 'error', 'message': error_msg}
         if status_code == 404:
             error_payload['fuzzy_suggestions'] = result.get('fuzzy_suggestions', []) if isinstance(result, dict) else []

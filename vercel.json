@@ -2,15 +2,30 @@
   "version": 2,
   "builds": [
     {
+      "src": "static/**",
+      "use": "@vercel/static"
+    },
+    {
       "src": "api/index.py",
       "use": "@vercel/python",
       "config": {
         "maxLambdaSize": "225mb",
-        "excludeFiles": "{build_model.py,merge_dataset.py,smart_scraper.py,update_reviews_db.py,dataset/**,models/*_old*,*.csv,*.ipynb}"
+        "excludeFiles": "{build_model.py,merge_dataset.py,smart_scraper.py,update_reviews_db.py,dataset/**,models/*_old*,models/cosine_sim.pkl,tests/**,*.csv,*.ipynb}"
       }
     }
   ],
   "routes": [
+    {
+      "src": "/static/(.*)",
+      "dest": "/static/$1",
+      "headers": {
+        "Cache-Control": "public, max-age=604800",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+      }
+    },
     {
       "src": "/(.*)",
       "dest": "api/index.py"

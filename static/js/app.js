@@ -5,7 +5,7 @@
 // 1. STATE TERPUSAT (SINGLE SOURCE OF TRUTH)
 let currentLang = localStorage.getItem('lf-lang') || 'id';
 
-function setLang(lang, animate = false) {
+function setLang(lang, animate = false, isInitialLoad = false) {
     currentLang = lang;
     localStorage.setItem('lf-lang', lang);
     document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'id');
@@ -35,14 +35,18 @@ function setLang(lang, animate = false) {
         $xaiCards.find('.xai-text').addClass('i18n-transition i18n-fade-out');
 
         setTimeout(() => {
-            updateDOMText(lang);
+            updateDOMText(lang, false);
             $i18nElements.removeClass('i18n-fade-out');
             $placeholders.removeClass('placeholder-fade');
             $xaiCards.find('.xai-text').removeClass('i18n-fade-out');
         }, 200);
     } else {
-        $i18nElements.addClass('i18n-transition');
-        updateDOMText(lang);
+        if (isInitialLoad && lang === 'id') {
+            $i18nElements.not('[data-i18n="hero-title"], [data-i18n="hero-sub"]').addClass('i18n-transition');
+        } else {
+            $i18nElements.addClass('i18n-transition');
+        }
+        updateDOMText(lang, isInitialLoad);
     }
 }
 
@@ -276,7 +280,7 @@ function formatNumber(num, lang) {
     return new Intl.NumberFormat(lang === 'id' ? 'id-ID' : 'en-US').format(n);
 }
 
-function updateDOMText(lang) {
+function updateDOMText(lang, isInitialLoad = false) {
     $('[data-num]').each(function() {
         let rawNum = $(this).attr('data-num');
         if (rawNum) {
@@ -291,6 +295,10 @@ function updateDOMText(lang) {
 
     $('[data-i18n]').each(function() {
         let key = $(this).attr('data-i18n');
+        // Preserve server-rendered Indonesian hero nodes on initial load to avoid resetting LCP
+        if (isInitialLoad && lang === 'id' && (key === 'hero-title' || key === 'hero-sub')) {
+            return;
+        }
         if (i18nDict[lang] && i18nDict[lang][key]) {
             $(this).html(i18nDict[lang][key]);
         }
@@ -323,7 +331,7 @@ function updateDOMText(lang) {
     }
 
     const $errorMsg = $('.error-msg');
-    if ($errorMsg.length > 0) {
+    if ($errorMsg.length > 0 && $errorMsg.attr('data-error-type') !== 'model_unavailable') {
         let gameName = $errorMsg.attr('data-search-query') || '';
         let templateStr = i18nDict[lang]['error-not-found'];
         if (templateStr && gameName) {
@@ -628,8 +636,8 @@ function initNativeAutocomplete() {
 $(document).ready(function() {
     const html = document.documentElement;
 
-    // Set initial language from central state
-    setLang(currentLang, false);
+    // Set initial language from central state (skip hero innerHTML rewrite when default 'id')
+    setLang(currentLang, false, true);
 
     // Inisialisasi Native Autocomplete Vanilla JS
     initNativeAutocomplete();
