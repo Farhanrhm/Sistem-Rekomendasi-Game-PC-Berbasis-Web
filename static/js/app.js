@@ -1087,22 +1087,63 @@ $(document).ready(function() {
     const modal = document.getElementById('ai-modal');
     const infoBtn = document.getElementById('info-btn');
     const closeBtn = document.getElementById('close-modal');
+    let savedScrollY = 0;
+    let isBodyScrollLocked = false;
+    let lastGameModalTrigger = null;
+
+    function lockBodyScroll() {
+        if (isBodyScrollLocked) return;
+        savedScrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+        document.documentElement.classList.add('modal-open');
+        document.body.classList.add('modal-open');
+        document.body.style.position = 'fixed';
+        document.body.style.top = `-${savedScrollY}px`;
+        document.body.style.left = '0';
+        document.body.style.right = '0';
+        document.body.style.width = '100%';
+        isBodyScrollLocked = true;
+    }
+
+    function unlockBodyScroll() {
+        if (!isBodyScrollLocked) return;
+        const restoreY = savedScrollY;
+        document.documentElement.classList.remove('modal-open');
+        document.body.classList.remove('modal-open');
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.right = '';
+        document.body.style.width = '';
+        isBodyScrollLocked = false;
+        window.scrollTo({ top: restoreY, left: 0, behavior: 'instant' });
+    }
+
+    function blockBackdropTouchMove(overlayEl) {
+        if (!overlayEl) return;
+        overlayEl.addEventListener('touchmove', function(e) {
+            if (!e.target.closest('.modal-content')) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    }
 
     function openAiModal() {
         if (!modal) return;
+        lockBodyScroll();
         modal.classList.add('show');
         modal.setAttribute('aria-hidden', 'false');
-        document.body.style.overflow = 'hidden';
-        if (closeBtn) closeBtn.focus();
+        if (closeBtn) closeBtn.focus({ preventScroll: true });
     }
 
     function closeAiModal() {
-        if (!modal) return;
+        if (!modal || !modal.classList.contains('show')) return;
         modal.classList.remove('show');
         modal.setAttribute('aria-hidden', 'true');
-        document.body.style.overflow = '';
-        if (infoBtn) infoBtn.focus();
+        unlockBodyScroll();
+        if (infoBtn) infoBtn.focus({ preventScroll: true });
     }
+
+    blockBackdropTouchMove(modal);
 
     if (infoBtn) {
         infoBtn.addEventListener('click', openAiModal);
@@ -1161,21 +1202,43 @@ $(document).ready(function() {
     // 10. GAME DETAIL MODAL
     const gmodal = document.getElementById('game-detail-modal');
     const closeGModal = document.getElementById('close-gmodal');
+    blockBackdropTouchMove(gmodal);
 
     let startY = 0, currentY = 0;
     const $modalContent = $('#game-detail-modal .modal-content');
-    $modalContent.on('touchstart', function(e) { if($(e.target).closest('#gmodal-scroll-container').scrollTop() === 0) startY = e.originalEvent.touches[0].clientY; else startY = 0; });
-    $modalContent.on('touchmove', function(e) { 
-        if(startY === 0) return; 
-        currentY = e.originalEvent.touches[0].clientY; 
-        let diff = currentY - startY; 
-        if(diff > 0) { e.preventDefault(); $modalContent.css('transform', `translateY(${diff}px) scale(0.98)`); }
+    $modalContent.on('touchstart', function(e) {
+        const scrollEl = document.getElementById('gmodal-scroll-container');
+        const inScrollArea = $(e.target).closest('#gmodal-scroll-container, #gmodal-desc').length > 0;
+        if (!inScrollArea || !scrollEl || scrollEl.scrollTop <= 0) {
+            startY = e.originalEvent.touches[0].clientY;
+            currentY = startY;
+        } else {
+            startY = 0;
+            currentY = 0;
+        }
     });
-    $modalContent.on('touchend', function(e) { 
-        if(startY === 0) return; 
-        let diff = currentY - startY; 
-        if(diff > 120) { closeGameModal(); } 
-        $modalContent.css('transform', ''); startY = 0; currentY = 0; 
+    $modalContent.on('touchmove', function(e) {
+        if (startY === 0) return;
+        currentY = e.originalEvent.touches[0].clientY;
+        let diff = currentY - startY;
+        if (diff > 0) {
+            const scrollEl = document.getElementById('gmodal-scroll-container');
+            const descEl = document.getElementById('gmodal-desc');
+            const atDescTop = !$(e.target).closest('#gmodal-desc').length || !descEl || descEl.scrollTop <= 0;
+            const atContainerTop = !scrollEl || scrollEl.scrollTop <= 0;
+            if (atDescTop && atContainerTop) {
+                e.preventDefault();
+                $modalContent.css('transform', `translateY(${diff}px) scale(0.98)`);
+            }
+        }
+    });
+    $modalContent.on('touchend', function() {
+        if (startY === 0) return;
+        let diff = currentY - startY;
+        if (diff > 120) { closeGameModal(); }
+        $modalContent.css('transform', '');
+        startY = 0;
+        currentY = 0;
     });
 
     function renderFeatureList(featuresObj, isTop = true) {
@@ -1383,10 +1446,12 @@ $(document).ready(function() {
 
         $('#gmodal-copy-link').attr('data-game-title', name);
 
-        if (gmodal) {
+        function openGameModal(targetSimPct, triggerEl) {
+            if (!gmodal) return;
+            lastGameModalTrigger = triggerEl || document.activeElement;
+            lockBodyScroll();
             gmodal.classList.add('show');
             gmodal.setAttribute('aria-hidden', 'false');
-            document.body.style.overflow = 'hidden';
 
             const scrollContainer = document.getElementById('gmodal-scroll-container');
             if (scrollContainer) {
@@ -1394,9 +1459,15 @@ $(document).ready(function() {
                 checkGmodalScrollPosition(scrollContainer);
             }
 
-            animateSimilarityScore(simPct);
+            if (closeGModal) {
+                closeGModal.focus({ preventScroll: true });
+            }
+
+            animateSimilarityScore(targetSimPct);
             staggerFeatureBadges();
         }
+
+        openGameModal(simPct, this);
     });
 
     function animateSimilarityScore(targetPctStr) {
@@ -1522,11 +1593,15 @@ $(document).ready(function() {
     });
 
     function closeGameModal() {
-        if (gmodal) {
+        if (gmodal && gmodal.classList.contains('show')) {
             gmodal.classList.remove('show');
             gmodal.setAttribute('aria-hidden', 'true');
+            unlockBodyScroll();
+            if (lastGameModalTrigger && typeof lastGameModalTrigger.focus === 'function') {
+                lastGameModalTrigger.focus({ preventScroll: true });
+            }
+            lastGameModalTrigger = null;
         }
-        document.body.style.overflow = '';
         $('.rec-card').removeClass('active-modal-card');
     }
 
@@ -1568,6 +1643,7 @@ $(document).ready(function() {
     });
 
     $(window).on('scroll', function() {
+        if (isBodyScrollLocked) return;
         if ($(this).scrollTop() > 300) { $('.navbar').addClass('scrolled'); } 
         else { $('.navbar').removeClass('scrolled'); }
         if ($(this).scrollTop() > 250) {

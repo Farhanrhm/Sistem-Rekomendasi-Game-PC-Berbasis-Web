@@ -1001,12 +1001,18 @@ body, .navbar, .hero, .spotlight, .rec-card, .search-wrap, .search-wrap input, .
         width: 100% !important;
         max-width: 100% !important;
         max-height: 86vh !important;
+        max-height: 86dvh !important;
         border-radius: 20px 20px 0 0 !important;
         border-left: none !important;
         border-right: none !important;
         border-bottom: none !important;
         margin: 0 !important;
+    }
+    #game-detail-modal.show .modal-content {
         animation: modalSlideUpMobile 0.28s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+    }
+    #ai-modal .modal-content {
+        margin-bottom: 1rem;
     }
     .modal-header-img { height: 110px !important; }
     .drag-handle { display: block !important; }
@@ -1243,6 +1249,15 @@ body, .navbar, .hero, .spotlight, .rec-card, .search-wrap, .search-wrap input, .
     0% { opacity: 0; transform: scale(0.94) translateY(8px); }
     100% { opacity: 1; transform: scale(1) translateY(0); }
 }
+@keyframes modalSlideUpMobile {
+    0% { opacity: 0; transform: translateY(32px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+html.modal-open,
+body.modal-open {
+    overflow: hidden !important;
+    overscroll-behavior: none !important;
+}
 .modal-overlay { 
     display: none; 
     position: fixed; 
@@ -1254,6 +1269,7 @@ body, .navbar, .hero, .spotlight, .rec-card, .search-wrap, .search-wrap input, .
     align-items: center; 
     justify-content: center; 
     opacity: 0; 
+    overscroll-behavior: contain;
     transition: opacity 0.2s ease, backdrop-filter 0.2s ease, -webkit-backdrop-filter 0.2s ease; 
 }
 .modal-overlay.show { 
@@ -1270,6 +1286,7 @@ body, .navbar, .hero, .spotlight, .rec-card, .search-wrap, .search-wrap input, .
     max-width: 550px; 
     max-height: 85vh; 
     overflow-y: auto; 
+    overscroll-behavior: contain;
     box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6); 
     opacity: 0; 
     transform: scale(0.94);
@@ -1301,6 +1318,15 @@ body, .navbar, .hero, .spotlight, .rec-card, .search-wrap, .search-wrap input, .
 .gmodal-scroll-area {
     scrollbar-width: thin;
     scrollbar-color: var(--gold-subtle) transparent;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+#game-detail-modal,
+#game-detail-modal .modal-content,
+#gmodal,
+#gmodal-scroll-container,
+#gmodal-desc {
+    overscroll-behavior: contain;
 }
 .modal-header { padding: 1.2rem 1.8rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--bg-surface); position: sticky; top: 0; z-index: 5; }
 .modal-header h3 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; color: var(--text-1); margin: 0; display: flex; align-items: center; gap: 8px; }
@@ -1316,9 +1342,11 @@ body, .navbar, .hero, .spotlight, .rec-card, .search-wrap, .search-wrap input, .
 .gmodal-body-wrap {
     position: relative;
     flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    overscroll-behavior: contain;
 }
 .gmodal-scroll-fade {
     position: absolute;
@@ -1453,6 +1481,9 @@ button:active,
     .modal-content {
         animation: none !important;
         transform: none !important;
+    }
+    .modal-overlay.show .modal-content {
+        opacity: 1 !important;
     }
     .modal-overlay {
         backdrop-filter: none !important;
