@@ -9,12 +9,16 @@
     <meta property="og:title" content="{% if actual_title %}{{ actual_title }} — Rekomendasi Serupa | LevelFind{% else %}LevelFind — Sistem Rekomendasi Game{% endif %}">
     <meta property="og:description" content="{% if target_game and target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | truncate(160) }}{% else %}Temukan rekomendasi game paling akurat berdasarkan game favoritmu.{% endif %}">
     <meta property="og:type" content="website">
-    <meta property="og:image" content="{% if target_game and target_game['header_image'] %}{{ target_game['header_image'] }}{% else %}/static/og-default.jpg{% endif %}">
+    {% if target_game and target_game['header_image'] and target_game['header_image'] != 'nan' %}
+    <meta property="og:image" content="{{ target_game['header_image'] }}">
     <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{{ target_game['header_image'] }}">
+    {% else %}
+    <meta name="twitter:card" content="summary">
+    {% endif %}
     <meta name="twitter:title" content="{% if actual_title %}{{ actual_title }} — Rekomendasi Serupa | LevelFind{% else %}LevelFind — Sistem Rekomendasi Game{% endif %}">
     <meta name="twitter:description" content="{% if target_game and target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | truncate(160) }}{% else %}Temukan rekomendasi game paling akurat berdasarkan game favoritmu.{% endif %}">
-    <meta name="twitter:image" content="{% if target_game and target_game['header_image'] %}{{ target_game['header_image'] }}{% else %}/static/og-default.jpg{% endif %}">
-    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0c0d'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='30' fill='%23c9993f'%3ELF%3C/text%3E%3C/svg%3E">
 
     <title>{% if actual_title %}{{ actual_title }} — Rekomendasi Serupa | LevelFind{% else %}LevelFind — Sistem Rekomendasi Game{% endif %}</title>
     
@@ -22,7 +26,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.9">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.13">
     
     <script>
         (function() {
@@ -137,7 +141,7 @@
                 </div>
             </form>
 
-            <div id="search-history" class="d-flex flex-wrap" style="margin-top: 1rem; align-items: center; gap: 8px; display: none;">
+            <div id="search-history" class="d-flex flex-wrap is-empty" style="margin-top: 1rem; align-items: center; gap: 8px; display: none;">
                 <span data-i18n="history-label" style="font-size: 0.75rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 1px; flex-shrink: 0;">Terakhir Dicari:</span>
             </div>
 
@@ -223,7 +227,7 @@
 
     <div class="container">
         {% if recommendations is defined and recommendations is not none %}
-            {% for index, row in recommendations.iterrows() %}
+            {% for row in recommendations %}
                 {% if loop.first %}
                 <div class="section-header">
                     <div class="d-flex align-items-center gap-2">
@@ -330,7 +334,7 @@
                             </div>
                         </div>
 
-                        <a href="https://store.steampowered.com/app/{{ row['steam_appid'] }}" target="_blank" class="btn-steam">
+                        <a href="https://store.steampowered.com/app/{{ row['steam_appid'] }}" target="_blank" rel="noopener noreferrer" class="btn-steam">
                             <i class="fab fa-steam"></i> <span data-i18n="open-steam">Buka di Steam</span>
                         </a>
                     </div>
@@ -344,7 +348,7 @@
                 </div>
                 
                 <div class="filter-bar-container">
-                    <button id="share-btn" class="btn-detail" style="margin: 0; padding: 0.55rem 1rem; color: var(--gold); border-color: var(--gold); min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" title="Copy Link Hasil">
+                    <button id="share-btn" type="button" data-share-title="{{ actual_title }}" class="btn-detail" style="margin: 0; padding: 0.55rem 1rem; color: var(--gold); border-color: var(--gold); min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" title="Copy Link Hasil">
                         <i class="fas fa-link"></i> <span data-i18n="share-btn">Share</span>
                     </button>
                     <select id="filter-genre" style="background: var(--bg-elevated); color: var(--text-1); border: 1px solid var(--border-md); padding: 0.55rem 0.8rem; border-radius: var(--r-sm); font-family: var(--font-body); font-size: 0.85rem; outline: none; cursor: pointer; min-height: 44px;">
@@ -374,7 +378,7 @@
             </div>
             
             <div class="rec-grid">
-                {% for index, row in recommendations.iterrows() %}
+                {% for row in recommendations %}
                     {% if not loop.first %}
                     {% set sim = (row['similarity_percentage']|default(row['similarity_score']|float * 100)|float) %}
                     <div class="rec-card {% if loop.index >= 10 %}extra-card{% endif %} {% if sim >= 80 %}high-match{% endif %}" 
@@ -406,15 +410,12 @@
                                  onerror="this.onerror=null;this.src='https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg';">
                             {% if sim >= 80 %}
                                 {% set badge_class = "badge-match-high" %}
-                                {% set badge_color = "var(--gold-bright)" %}
                             {% elif sim >= 60 %}
                                 {% set badge_class = "badge-match-med" %}
-                                {% set badge_color = "var(--gold)" %}
                             {% else %}
                                 {% set badge_class = "badge-match-low" %}
-                                {% set badge_color = "var(--text-3)" %}
                             {% endif %}
-                            <span class="match-badge {{ badge_class }}" style="border-color: {{ badge_color }}; color: {{ badge_color }};"><span class="match-val">{{ "%.1f"|format(sim) }}</span>%</span>
+                            <span class="match-badge {{ badge_class }}"><span class="match-val">{{ "%.1f"|format(sim) }}</span>%</span>
                             
                         </div>
                         <div class="rec-card-body">
@@ -578,7 +579,7 @@
             </div>
 
             <div style="padding: 0.85rem 1.25rem; background: var(--bg-card); border-top: 1px solid var(--border-md); flex-shrink: 0; z-index: 10; display: flex; gap: 10px; align-items: center;">
-                <a id="gmodal-steam" href="#" target="_blank" class="btn-steam" style="flex: 1; text-align: center; justify-content: center; padding: 0.6rem; display: flex; align-items: center; gap: 8px;">
+                <a id="gmodal-steam" href="#" target="_blank" rel="noopener noreferrer" class="btn-steam" style="flex: 1; text-align: center; justify-content: center; padding: 0.6rem; display: flex; align-items: center; gap: 8px;">
                     <i class="fab fa-steam"></i> <span data-i18n="open-steam">Buka di Steam</span>
                 </a>
                 <button id="gmodal-copy-link" type="button" class="btn-detail" style="flex: 1; margin: 0; padding: 0.6rem; min-height: auto; text-align: center; justify-content: center; display: flex; align-items: center; gap: 6px; color: var(--gold); border-color: var(--gold); background: transparent;" title="Salin Link Game Ini">
@@ -593,6 +594,6 @@
     </button>
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="{{ url_for('static', filename='js/app.js') }}?v=2.9"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}?v=2.13"></script></script>
 </body>
 </html>

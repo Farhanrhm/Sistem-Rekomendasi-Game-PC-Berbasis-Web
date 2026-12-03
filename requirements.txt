@@ -1,7 +1,10 @@
-Flask
-pandas
-scikit-learn
-Levenshtein
-Flask-Limiter
-Flask-CORS
+Flask==3.1.2
+Werkzeug==3.1.4
+pandas==2.3.3
+numpy==2.4.0
+scipy==1.16.3
+scikit-learn==1.8.0
+Levenshtein==0.27.4
+Flask-Limiter==4.1.1
+Flask-CORS==6.0.5
 

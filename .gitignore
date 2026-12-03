@@ -44,7 +44,7 @@ build_model.py
 # Antislop / AI Agent skills & pointers
 .agents/
 AGENTS.md
-
+.claude/
 
 
 

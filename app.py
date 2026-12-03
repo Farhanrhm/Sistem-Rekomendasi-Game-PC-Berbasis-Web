@@ -9,6 +9,7 @@ diversification via Levenshtein distance, and Explainable AI (XAI) extraction.
 from typing import Any, Dict, List, Optional, Tuple, Union
 from functools import lru_cache
 import html
+import math
 import os
 import pickle
 import re
@@ -19,6 +20,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from werkzeug.middleware.proxy_fix import ProxyFix
 import Levenshtein
 import numpy as np
 import pandas as pd
@@ -27,6 +29,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import linear_kernel
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 # Fallback to in-memory storage if Redis URI is not configured in the environment.
 RATELIMIT_STORAGE_URI: str = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
@@ -63,7 +66,7 @@ def set_secure_headers(response: Response) -> Response:
         "script-src 'self' 'unsafe-inline' https://code.jquery.com https://cdnjs.cloudflare.com",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
         "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
-        "img-src 'self' data: https://cdn.akamai.steamstatic.com https://shared.akamai.steamstatic.com https://avatars.steamstatic.com",
+        "img-src 'self' data: https://cdn.akamai.steamstatic.com https://shared.akamai.steamstatic.com https://shared.cloudflare.steamstatic.com https://shared.fastly.steamstatic.com https://avatars.steamstatic.com",
         "connect-src 'self'",
         "frame-ancestors 'none'",
         "base-uri 'self'",
@@ -97,6 +100,63 @@ def sanitize_input(user_input: Optional[str]) -> str:
         prev = clean_str
         clean_str = re.sub(r'<[^>]*>', '', clean_str)
     return clean_str.strip()[:100]
+
+
+def safe_float(value: Any, default: float = 0.0) -> float:
+    """Safely convert a value to a finite float, guarding against None/NaN/Inf."""
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        if pd.isna(value):
+            return default
+    except (TypeError, ValueError):
+        pass
+    try:
+        num = float(value)
+        return num if math.isfinite(num) else default
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_int(value: Any, default: int = 0) -> int:
+    """Safely convert a value to an int, guarding against None/NaN/Inf."""
+    if value is None or isinstance(value, bool):
+        return default
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    try:
+        if pd.isna(value):
+            return default
+    except (TypeError, ValueError):
+        pass
+    try:
+        num = float(value)
+        return int(num) if math.isfinite(num) else default
+    except (ValueError, TypeError, OverflowError):
+        return default
+
+
+def _rank_substring_matches(df_target: pd.DataFrame, term: str) -> pd.DataFrame:
+    """Filter titles containing term and rank by prefix match then positive reviews."""
+    name_lower = df_target['name'].fillna('').str.lower()
+    substring_matches = df_target[name_lower.str.contains(term, regex=False, na=False)]
+    if substring_matches.empty:
+        return substring_matches
+
+    starts_with_series = substring_matches['name'].fillna('').str.lower().str.startswith(term).astype(int)
+    if 'positive_reviews' in substring_matches.columns:
+        pos_reviews_series = pd.to_numeric(substring_matches['positive_reviews'], errors='coerce').fillna(0.0)
+    else:
+        pos_reviews_series = pd.Series(0.0, index=substring_matches.index)
+
+    return (
+        substring_matches.assign(
+            _starts_with=starts_with_series,
+            _pos_reviews=pos_reviews_series
+        )
+        .sort_values(by=['_starts_with', '_pos_reviews'], ascending=[False, False])
+        .drop(columns=['_starts_with', '_pos_reviews'])
+    )
 
 
 # Security: ensure model pickle files are only loaded from trusted internal builds.
@@ -484,9 +544,9 @@ def _cached_get_recommendations(
     """
     t0 = time.time()
 
-    matches = df[df['name'].str.lower() == query_clean]
+    matches = df[df['name'].fillna('').str.lower() == query_clean]
     if matches.empty:
-        matches = df[df['name'].str.lower().str.contains(query_clean, regex=False, na=False)]
+        matches = _rank_substring_matches(df, query_clean)
 
     corrected_from = None
     fuzzy_suggestions: List[str] = []
@@ -499,9 +559,9 @@ def _cached_get_recommendations(
 
             if dist <= (2 if len(query_clean) >= 5 else 1):
                 corrected_from = query_clean
-                matches = df[df['name'].str.lower() == best_match.lower()]
+                matches = df[df['name'].fillna('').str.lower() == best_match.lower()]
                 if matches.empty:
-                    matches = df[df['name'].str.lower().str.contains(best_match.lower(), regex=False, na=False)]
+                    matches = _rank_substring_matches(df, best_match.lower())
             else:
                 fuzzy_suggestions = closest_candidates
 
@@ -569,8 +629,9 @@ def _cached_get_recommendations(
         if not is_duplicate_sequel:
             accepted_titles.append(cand_name)
 
-            sim_percentage = round(cand['sim_score'] * 100, 1)
-            sim_score_val = round(float(cand['sim_score']), 2)
+            sim_score_raw = safe_float(cand['sim_score'], 0.0)
+            sim_percentage = round(sim_score_raw * 100, 1)
+            sim_score_val = round(sim_score_raw, 2)
 
             t_xai_start = time.time()
             xai_explanation = extract_tfidf_xai_explanation(
@@ -578,17 +639,17 @@ def _cached_get_recommendations(
             )
             t_xai_sum += (time.time() - t_xai_start)
 
-            cand_pos = float(cand_row.get('positive_reviews', 0))
-            cand_tot = float(cand_row.get('total_reviews', 0))
-            cand_rating_score = float(cand_row.get('rating_score', 0))
+            cand_pos = safe_float(cand_row.get('positive_reviews', 0), 0.0)
+            cand_tot = safe_float(cand_row.get('total_reviews', 0), 0.0)
+            cand_rating_score = safe_float(cand_row.get('rating_score', 0), 0.0)
             if cand_rating_score == 0 and cand_tot > 0:
                 cand_rating_score = round((cand_pos / cand_tot) * 100, 1)
 
             rec_item = {
                 'game_title': str(cand_name),
-                'steam_appid': int(cand_row['steam_appid']),
+                'steam_appid': safe_int(cand_row.get('steam_appid', 0), 0),
                 'name': str(cand_name),
-                'price': float(cand_row['price']),
+                'price': safe_float(cand_row.get('price', 0.0), 0.0),
                 'genres': str(cand_row['genres']),
                 'tags': str(cand_row['tags']),
                 'header_image': str(cand_row['header_image']),
@@ -600,7 +661,7 @@ def _cached_get_recommendations(
                 'total_reviews': cand_tot,
                 'similarity_score': sim_score_val,
                 'similarity_percentage': sim_percentage,
-                'similarity_pct': int(round(sim_percentage)),
+                'similarity_pct': safe_int(round(sim_percentage), 0),
                 'cosine_score': f"{sim_score_val:.2f}",
                 'is_sparse_corpus': cand['is_sparse_corpus'],
                 'top_features': xai_explanation['top_features'],
@@ -624,16 +685,16 @@ def _cached_get_recommendations(
         for r in accepted_recommendations:
             r['is_tight_cluster'] = bool(is_tight_group and (max_sim_pct - r['similarity_percentage']) <= 1.5)
 
-    target_pos_val = float(target_row.get('positive_reviews', 0))
-    target_tot_val = float(target_row.get('total_reviews', 0))
-    target_rating_score = float(target_row.get('rating_score', 0))
+    target_pos_val = safe_float(target_row.get('positive_reviews', 0), 0.0)
+    target_tot_val = safe_float(target_row.get('total_reviews', 0), 0.0)
+    target_rating_score = safe_float(target_row.get('rating_score', 0), 0.0)
     if target_rating_score == 0 and target_tot_val > 0:
         target_rating_score = round((target_pos_val / target_tot_val) * 100, 1)
 
     target_data = {
-        'steam_appid': int(target_row['steam_appid']),
+        'steam_appid': safe_int(target_row.get('steam_appid', 0), 0),
         'name': str(target_row['name']),
-        'price': float(target_row['price']),
+        'price': safe_float(target_row.get('price', 0.0), 0.0),
         'genres': str(target_row['genres']),
         'tags': str(target_row['tags']),
         'header_image': str(target_row['header_image']),
@@ -727,9 +788,8 @@ def home() -> str:
             rec_list = result['recommendations']
             corrected_from = result.get('corrected_from')
 
-            # Prepend target game as index 0 row for Jinja template rendering compatibility
-            combined_list = [target_game] + rec_list
-            recommendations = pd.DataFrame(combined_list)
+            # Prepend target game as index 0 item for Jinja template rendering compatibility
+            recommendations = [target_game] + rec_list
 
     return render_template(
         'index.html',
@@ -806,9 +866,18 @@ def api_recommend() -> Tuple[Response, int]:
         Tuple[Response, int]: JSON response payload accompanied by appropriate HTTP status code.
     """
     if request.method == 'POST':
-        data = request.get_json(silent=True) or {}
-        game_title = data.get('game_title') or request.form.get('game_title', '')
-        raw_top_n = data.get('top_n') or request.form.get('top_n', type=int) or 12
+        if request.is_json:
+            raw_json = request.get_json(silent=True)
+            if raw_json is None or not isinstance(raw_json, dict):
+                return jsonify({
+                    'status': 'error',
+                    'message': 'Payload JSON tidak valid atau harus berupa objek (JSON object).'
+                }), 400
+            data = raw_json
+        else:
+            data = {}
+        game_title = data.get('game_title') if 'game_title' in data else request.form.get('game_title', '')
+        raw_top_n = data.get('top_n') if 'top_n' in data else (request.form.get('top_n', type=int) or 12)
     else:
         game_title = request.args.get('q') or request.args.get('game_title', '')
         raw_top_n = request.args.get('top_n', type=int) or 12
@@ -825,8 +894,12 @@ def api_recommend() -> Tuple[Response, int]:
 
     result, error_msg = get_recommendations_data(game_title, top_n=top_n)
     if error_msg:
-        status_code = 404 if 'tidak ditemukan' in error_msg else 500
-        return jsonify({'status': 'error', 'message': error_msg}), status_code
+        is_not_found = (isinstance(result, dict) and result.get('error_type') == 'not_found') or ('tidak ditemukan' in error_msg)
+        status_code = 404 if is_not_found else 500
+        error_payload: Dict[str, Any] = {'status': 'error', 'message': error_msg}
+        if status_code == 404:
+            error_payload['fuzzy_suggestions'] = result.get('fuzzy_suggestions', []) if isinstance(result, dict) else []
+        return jsonify(error_payload), status_code
 
     return jsonify({
         'status': 'success',

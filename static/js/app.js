@@ -209,17 +209,46 @@ const i18nDict = {
     }
 };
 
+function normalizeTopFeaturesList(rawFeatures) {
+    if (!rawFeatures) return [];
+    if (Array.isArray(rawFeatures)) return rawFeatures;
+    if (typeof rawFeatures !== 'object') return [];
+
+    const normalized = [];
+    if (Array.isArray(rawFeatures.genres)) {
+        rawFeatures.genres.forEach(g => {
+            if (typeof g === 'object' && g !== null && g.name) {
+                normalized.push({ type: 'Genre', name: g.name, score: g.score || 0, pct: g.pct || 0 });
+            } else if (typeof g === 'string' && g.trim()) {
+                normalized.push({ type: 'Genre', name: g.trim(), score: 0, pct: 0 });
+            }
+        });
+    }
+    if (Array.isArray(rawFeatures.tags)) {
+        rawFeatures.tags.forEach(t => {
+            if (typeof t === 'object' && t !== null && t.name) {
+                normalized.push({ type: 'Tag', name: t.name, score: t.score || 0, pct: t.pct || 0 });
+            } else if (typeof t === 'string' && t.trim()) {
+                normalized.push({ type: 'Tag', name: t.trim(), score: 0, pct: 0 });
+            }
+        });
+    }
+    normalized.sort((a, b) => (b.score || b.pct || 0) - (a.score || a.pct || 0));
+    return normalized;
+}
+
 window.generateXaiText = function(features, lang) {
     let isEn = (lang === 'en');
+    let featureList = normalizeTopFeaturesList(features);
     
-    if (!features || !Array.isArray(features) || features.length === 0) {
+    if (featureList.length === 0) {
         return isEn 
             ? "This game is recommended based on overall key feature similarity."
             : "Game ini direkomendasikan berdasarkan tingkat kemiripan fitur utama.";
     }
 
-    if (features.length === 1) {
-        let f1 = features[0];
+    if (featureList.length === 1) {
+        let f1 = featureList[0];
         let t1 = f1.type || (isEn ? 'Feature' : 'Fitur');
         let n1 = f1.name || '';
         return isEn
@@ -227,8 +256,8 @@ window.generateXaiText = function(features, lang) {
             : `Game ini direkomendasikan karena memiliki ${t1} ${n1} yang serupa dengan game yang Anda pilih.`;
     }
 
-    let f1 = features[0];
-    let f2 = features[1];
+    let f1 = featureList[0];
+    let f2 = featureList[1];
     let t1 = f1.type || (isEn ? 'Feature' : 'Fitur');
     let n1 = f1.name || '';
     let t2 = f2.type || (isEn ? 'Feature' : 'Fitur');
@@ -316,24 +345,25 @@ function updateDOMText(lang) {
 
     $('.rec-card').each(function() {
         let card = $(this);
-        let topFeatures = [];
+        let parsedFeatures = null;
         try {
-            topFeatures = JSON.parse(card.attr('data-top-features') || '[]');
+            parsedFeatures = JSON.parse(card.attr('data-top-features') || '{}');
         } catch(err) {
-            topFeatures = [];
+            parsedFeatures = null;
         }
 
-        if (topFeatures && topFeatures.length > 0) {
-            let xaiText = generateXaiText(topFeatures, lang);
+        let normalizedFeatures = normalizeTopFeaturesList(parsedFeatures);
+        if (normalizedFeatures.length > 0) {
+            let xaiText = generateXaiText(normalizedFeatures, lang);
             card.find('.xai-text').text(xaiText);
             card.attr('data-dynamic-text', xaiText);
         } else {
             let expId = card.attr('data-exp-id');
             let expEn = card.attr('data-exp-en');
             if (lang === 'en' && expEn) {
-                card.find('.xai-text').html(expEn);
+                card.find('.xai-text').text(expEn);
             } else if (lang === 'id' && expId) {
-                card.find('.xai-text').html(expId);
+                card.find('.xai-text').text(expId);
             }
         }
     });
@@ -387,43 +417,67 @@ function escapeHtml(str) {
 }
 
 // 2. NATIVE VANILLA AUTOCOMPLETE DENGAN DEBOUNCE (280ms) & KEYBOARD NAVIGATION
-function initNativeAutocomplete() {
-    const gameInput = document.getElementById("game_input");
-    if (!gameInput) return;
+function attachAutocomplete(inputEl, wrapEl, options = {}) {
+    if (!inputEl || !wrapEl) return;
 
-    const wrap = gameInput.closest(".search-wrap");
-    if (!wrap) return;
+    const isSticky = Boolean(options.isSticky);
+    const minWidth = options.minWidth || 0;
 
-    // Buat dropdown container jika belum ada (append ke document.body)
-    let menu = document.querySelector(".custom-autocomplete-menu");
-    if (!menu) {
-        menu = document.createElement("ul");
-        menu.className = "custom-autocomplete-menu";
-        document.body.appendChild(menu);
+    const menu = document.createElement("ul");
+    menu.className = "custom-autocomplete-menu";
+    if (isSticky) {
+        menu.classList.add("is-sticky-menu");
     }
+    document.body.appendChild(menu);
 
     let debounceTimer = null;
     let activeIndex = -1;
-    let currentSuggestions = [];
+    let latestRequestId = 0;
 
     function positionMenu() {
-        const rect = wrap.getBoundingClientRect();
-        menu.style.position = "absolute";
-        // Tambahkan offset 4px agar ada jarak rapi dari search bar
-        menu.style.top = `${rect.bottom + window.scrollY + 4}px`;
-        menu.style.left = `${rect.left + window.scrollX}px`;
-        menu.style.width = `${rect.width}px`;
+        const rect = wrapEl.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+            hideMenu();
+            return;
+        }
+        const menuWidth = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
+        if (isSticky) {
+            const clampedLeft = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
+            menu.style.position = "fixed";
+            menu.style.top = `${rect.bottom + 6}px`;
+            menu.style.left = `${clampedLeft}px`;
+        } else {
+            menu.style.position = "absolute";
+            menu.style.top = `${rect.bottom + window.scrollY + 4}px`;
+            menu.style.left = `${rect.left + window.scrollX}px`;
+        }
+        menu.style.width = `${menuWidth}px`;
     }
 
     function hideMenu() {
         menu.classList.remove("show");
         menu.innerHTML = "";
         activeIndex = -1;
-        currentSuggestions = [];
+    }
+
+    function submitSelectedTitle(selectedTitle) {
+        inputEl.value = selectedTitle;
+        if (typeof window.saveSearchHistory === "function") {
+            window.saveSearchHistory(selectedTitle);
+        }
+        hideMenu();
+        const form = inputEl.closest("form");
+        if (form) {
+            if (typeof form.requestSubmit === "function") {
+                form.requestSubmit();
+            } else {
+                $(form).trigger("submit");
+                form.submit();
+            }
+        }
     }
 
     function renderSuggestions(items) {
-        currentSuggestions = items;
         menu.innerHTML = "";
         activeIndex = -1;
 
@@ -432,18 +486,12 @@ function initNativeAutocomplete() {
             return;
         }
 
-        items.forEach((item, idx) => {
+        items.forEach((item) => {
             const li = document.createElement("li");
             li.className = "custom-autocomplete-item";
             li.textContent = typeof item === 'object' ? item.label || item.value : item;
             li.addEventListener("click", () => {
-                const selectedTitle = li.textContent.trim();
-                gameInput.value = selectedTitle;
-                if (typeof saveSearchHistory === "function") {
-                    saveSearchHistory(selectedTitle);
-                }
-                hideMenu();
-                gameInput.closest("form").submit();
+                submitSelectedTitle(li.textContent.trim());
             });
             menu.appendChild(li);
         });
@@ -465,9 +513,15 @@ function initNativeAutocomplete() {
     }
 
     function fetchSuggestions(term) {
+        const reqId = ++latestRequestId;
         fetch(`/api/search-suggestions?term=${encodeURIComponent(term)}`)
             .then(res => res.json())
             .then(data => {
+                if (reqId !== latestRequestId) return;
+                if (inputEl.value.trim().length < 2) {
+                    hideMenu();
+                    return;
+                }
                 renderSuggestions(data);
             })
             .catch(err => {
@@ -477,11 +531,12 @@ function initNativeAutocomplete() {
     }
 
     // Input Event listener dengan DEBOUNCE (280ms)
-    gameInput.addEventListener("input", function() {
+    inputEl.addEventListener("input", function() {
         clearTimeout(debounceTimer);
         const val = this.value.trim();
 
         if (val.length < 2) {
+            latestRequestId++;
             hideMenu();
             return;
         }
@@ -492,7 +547,7 @@ function initNativeAutocomplete() {
     });
 
     // Keyboard Navigation (Panah Atas/Bawah, Enter, Escape)
-    gameInput.addEventListener("keydown", function(e) {
+    inputEl.addEventListener("keydown", function(e) {
         const items = menu.querySelectorAll(".custom-autocomplete-item");
         if (!menu.classList.contains("show") || items.length === 0) return;
 
@@ -507,13 +562,7 @@ function initNativeAutocomplete() {
         } else if (e.key === "Enter") {
             if (activeIndex >= 0 && activeIndex < items.length) {
                 e.preventDefault();
-                const selectedTitle = items[activeIndex].textContent.trim();
-                gameInput.value = selectedTitle;
-                if (typeof saveSearchHistory === "function") {
-                    saveSearchHistory(selectedTitle);
-                }
-                hideMenu();
-                gameInput.closest("form").submit();
+                submitSelectedTitle(items[activeIndex].textContent.trim());
             }
         } else if (e.key === "Escape") {
             hideMenu();
@@ -522,23 +571,57 @@ function initNativeAutocomplete() {
 
     // Tutup autocomplete saat klik di luar area search input atau menu
     document.addEventListener("click", function(e) {
-        if (!wrap.contains(e.target) && !menu.contains(e.target)) {
+        if (!wrapEl.contains(e.target) && !menu.contains(e.target)) {
             hideMenu();
         }
     });
 
-    // Reposisi saat resize window & tutup saat scroll
+    // Reposisi saat resize window & atur perilaku scroll
     window.addEventListener("resize", function() {
         if (menu.classList.contains("show")) {
             positionMenu();
         }
     });
 
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", function() {
+            if (menu.classList.contains("show")) {
+                positionMenu();
+            }
+        });
+    }
+
     window.addEventListener("scroll", function() {
-        if (menu.classList.contains("show")) {
+        if (!menu.classList.contains("show")) return;
+        if (isSticky) {
+            const navbar = wrapEl.closest(".navbar");
+            if (navbar && !navbar.classList.contains("scrolled")) {
+                hideMenu();
+            } else {
+                positionMenu();
+            }
+        } else {
             hideMenu();
         }
     }, { passive: true });
+}
+
+function initNativeAutocomplete() {
+    const gameInput = document.getElementById("game_input");
+    if (gameInput) {
+        const heroWrap = gameInput.closest(".search-wrap");
+        if (heroWrap) {
+            attachAutocomplete(gameInput, heroWrap, { isSticky: false });
+        }
+    }
+
+    const miniInput = document.querySelector("#mini-search input[name='q']");
+    if (miniInput) {
+        const miniWrap = miniInput.closest(".mini-search-wrap");
+        if (miniWrap) {
+            attachAutocomplete(miniInput, miniWrap, { isSticky: true, minWidth: 240 });
+        }
+    }
 }
 
 // MAIN DOM READY INITIALIZATION
@@ -573,7 +656,7 @@ $(document).ready(function() {
     // 2. STAGGERED FADE-IN ANIMATION FOR RECOMMENDATION CARDS
     function triggerStaggeredFadeIn() {
         const $cards = $(".rec-grid .rec-card:visible");
-        $cards.removeClass("show").addClass("stagger-anim");
+        $cards.addClass("is-visible").removeClass("show").addClass("stagger-anim");
         $cards.each(function(index) {
             const $card = $(this);
             setTimeout(function() {
@@ -594,14 +677,18 @@ $(document).ready(function() {
         if (history.length > 5) history.pop();
         localStorage.setItem('lf-history', JSON.stringify(history));
     }
+    window.saveSearchHistory = saveSearchHistory;
 
     function renderHistory() {
         let history = JSON.parse(localStorage.getItem('lf-history')) || [];
         let historyContainer = $("#search-history");
         historyContainer.find('.hist-chip-group, .hist-clear-all').remove(); 
 
-        if(history.length === 0) { historyContainer.hide(); return; }
-        historyContainer.css("display", "flex");
+        if(history.length === 0) {
+            historyContainer.addClass("is-empty").hide();
+            return;
+        }
+        historyContainer.removeClass("is-empty").css("display", "flex");
 
         let visibleHistory = history.slice(0, 4);
         visibleHistory.forEach(item => {
@@ -787,12 +874,25 @@ $(document).ready(function() {
     renderSpotlightCards(false);
 
     // 4. SMOOTH LOADING STATE & SKELETON TRANSITION
+    window.addEventListener('pageshow', function(e) {
+        const $overlay = $("#loading-overlay");
+        if ($overlay.length) {
+            $overlay.stop(true, true).hide();
+        }
+        if (e.persisted && $(".skeleton-card-wrapper").length > 0) {
+            window.location.reload();
+        }
+    });
+
     $('form').on('submit', function() {
-        let query = $("#game_input").val().trim();
+        let $form = $(this);
+        let $queryInput = $form.find('input[name="game_title"], input[name="q"]').first();
+        let query = ($queryInput.val() || "").trim();
         if (query !== "") {
             saveSearchHistory(query);
 
-            let topNVal = parseInt($("#top_n_select").val()) || 8;
+            let $topNInput = $form.find('select[name="top_n"], input[name="top_n"]').first();
+            let topNVal = parseInt($topNInput.val(), 10) || parseInt($("#top_n_select").val(), 10) || 12;
 
             $(".container").fadeOut(180, function() {
                 let skeletonCardHtml = `
@@ -821,38 +921,21 @@ $(document).ready(function() {
         }
     });
 
-    // 5. CLIENT-SIDE SORTING
-    $("#sort-grid").on("change", function() {
-        let sortBy = $(this).val();
-        let grid = $(".rec-grid");
-        let cards = grid.children(".rec-card").get();
+    // 5. CLIENT-SIDE SORTING, FILTERING & LOAD MORE SYNCHRONIZATION
+    const INITIAL_VISIBLE_LIMIT = 8;
+    let isExpandedAll = ($('.rec-grid .extra-card').length === 0);
 
-        cards.sort(function(a, b) {
-            let valA, valB;
-            if(sortBy === "price_asc") {
-                valA = parseFloat($(a).data("price")); valB = parseFloat($(b).data("price"));
-                return valA - valB; 
-            } else if(sortBy === "rating_desc") {
-                valA = parseFloat($(a).data("rating")); valB = parseFloat($(b).data("rating"));
-                return valB - valA; 
-            } else {
-                valA = parseFloat($(a).data("match")); valB = parseFloat($(b).data("match"));
-                return valB - valA; 
-            }
-        });
-        $.each(cards, function(index, card) { grid.append(card); }); 
-        triggerStaggeredFadeIn();
-    });
-
-    // 5.1 CLIENT-SIDE FILTERING (GENRE & PRICE)
-    function applyFilters() {
+    function syncCardsVisibility(animate = true) {
         let genreVal = $("#filter-genre").val() ? $("#filter-genre").val().toLowerCase() : "all";
         let priceVal = $("#filter-price").val() || "all";
-        let visibleCount = 0;
+        let isFilterActive = (genreVal !== "all" || priceVal !== "all");
+        let matchedIndex = 0;
+        let hiddenExtraCount = 0;
 
-        $(".rec-card").each(function() {
-            let cardGenres = ($(this).attr("data-genres") || "").toLowerCase();
-            let cardPrice = parseFloat($(this).attr("data-price")) || 0;
+        $(".rec-grid .rec-card").each(function() {
+            let $card = $(this);
+            let cardGenres = ($card.attr("data-genres") || "").toLowerCase();
+            let cardPrice = parseFloat($card.attr("data-price")) || 0;
 
             let matchGenre = (genreVal === "all") || cardGenres.includes(genreVal);
             let matchPrice = false;
@@ -870,16 +953,33 @@ $(document).ready(function() {
             }
 
             if (matchGenre && matchPrice) {
-                $(this).fadeIn(200);
-                visibleCount++;
+                if (isFilterActive || isExpandedAll || matchedIndex < INITIAL_VISIBLE_LIMIT) {
+                    $card.removeClass("extra-card").addClass("is-visible").stop(true, true).css("display", "");
+                } else {
+                    $card.addClass("extra-card").stop(true, true).css("display", "none");
+                    hiddenExtraCount++;
+                }
+                matchedIndex++;
             } else {
-                $(this).hide();
+                $card.stop(true, true).css("display", "none");
             }
         });
 
-        triggerStaggeredFadeIn();
+        if (isFilterActive || isExpandedAll || hiddenExtraCount === 0) {
+            $("#load-more-container").hide();
+        } else {
+            let btnText = (currentLang === 'en')
+                ? `Load More (${hiddenExtraCount} Games)`
+                : `Tampilkan Lebih Banyak (${hiddenExtraCount} Game)`;
+            $('[data-i18n="load-more-btn"]').text(btnText);
+            $("#load-more-container").show();
+        }
 
-        if (visibleCount === 0) {
+        if (animate) {
+            triggerStaggeredFadeIn();
+        }
+
+        if (matchedIndex === 0) {
             if ($("#empty-filter-msg").length === 0) {
                 $(".rec-grid").after('<div id="empty-filter-msg" style="text-align: center; padding: 2rem; color: var(--text-2); background: var(--bg-elevated); border-radius: var(--r-md); border: 1px dashed var(--border-md); margin-top: 1rem;"><i class="fas fa-filter" style="font-size: 2rem; color: var(--text-3); margin-bottom: 0.5rem; display: block;"></i> Tidak ada game rekomendasi yang cocok dengan kombinasi filter ini.</div>');
             } else {
@@ -890,23 +990,88 @@ $(document).ready(function() {
         }
     }
 
+    $("#sort-grid").on("change", function() {
+        let sortBy = $(this).val();
+        let grid = $(".rec-grid");
+        let cards = grid.children(".rec-card").get();
+
+        cards.sort(function(a, b) {
+            let valA, valB;
+            if (sortBy === "price_asc") {
+                valA = parseFloat($(a).attr("data-price")) || 0;
+                valB = parseFloat($(b).attr("data-price")) || 0;
+                return valA - valB;
+            } else if (sortBy === "rating_desc") {
+                valA = parseFloat($(a).attr("data-rating")) || 0;
+                valB = parseFloat($(b).attr("data-rating")) || 0;
+                return valB - valA;
+            } else {
+                valA = parseFloat($(a).attr("data-similarity-pct")) || parseFloat($(a).attr("data-match-val")) || parseFloat($(a).attr("data-match")) || 0;
+                valB = parseFloat($(b).attr("data-similarity-pct")) || parseFloat($(b).attr("data-match-val")) || parseFloat($(b).attr("data-match")) || 0;
+                return valB - valA;
+            }
+        });
+        $.each(cards, function(index, card) { grid.append(card); });
+        syncCardsVisibility(true);
+    });
+
+    function applyFilters() {
+        syncCardsVisibility(true);
+    }
+
     $("#filter-genre, #filter-price").on("change", applyFilters);
 
-    // 6. SHARE LINK (COPY CLIPBOARD)
+    // 6. SHARE LINK (COPY CLIPBOARD WITH FALLBACK)
+    function fallbackCopyToClipboard(text) {
+        return new Promise((resolve, reject) => {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.setAttribute('readonly', '');
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.focus();
+                textarea.select();
+                const copied = document.execCommand('copy');
+                document.body.removeChild(textarea);
+                if (copied) {
+                    resolve();
+                } else {
+                    reject(new Error('Clipboard copy command failed'));
+                }
+            } catch (err) {
+                reject(err);
+            }
+        });
+    }
+
+    function copyTextToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            return navigator.clipboard.writeText(text).catch(() => fallbackCopyToClipboard(text));
+        }
+        return fallbackCopyToClipboard(text);
+    }
+
     $("#share-btn").on("click", function() {
-        let actualTitleAttr = $(this).attr("data-share-title") || "";
-        let currentUrl = window.location.origin + "/?q=" + encodeURIComponent(actualTitleAttr);
+        let actualTitleAttr = ($(this).attr("data-share-title") || $("#game_input").val() || "").trim();
+        let currentUrl = actualTitleAttr
+            ? window.location.origin + "/?q=" + encodeURIComponent(actualTitleAttr)
+            : window.location.href;
         let btn = $(this);
         let copiedText = (i18nDict[currentLang] && i18nDict[currentLang]['copied-text']) ? i18nDict[currentLang]['copied-text'] : 'Tersalin!';
         let originalHtml = btn.html();
 
-        navigator.clipboard.writeText(currentUrl).then(() => {
-            btn.html(`<i class="fas fa-check"></i> <span>${copiedText}</span>`);
+        copyTextToClipboard(currentUrl).then(() => {
+            btn.html(`<i class="fas fa-check"></i> <span>${escapeHtml(copiedText)}</span>`);
             btn.css({"background": "var(--gold)", "color": "#000"});
             setTimeout(() => { 
                 btn.html(originalHtml); 
                 btn.css({"background": "transparent", "color": "var(--gold)"});
             }, 1500);
+        }).catch(() => {
+            let promptMsg = (currentLang === 'en') ? 'Copy this link:' : 'Salin link berikut:';
+            window.prompt(promptMsg, currentUrl);
         });
     });
 
@@ -1133,13 +1298,13 @@ $(document).ready(function() {
 
         $('#gmodal-img').attr('src', image);
         $('#gmodal-title').text(name);
-        $('#gmodal-match').text(simPct + '%').attr('class', 'match-badge ' + matchInfo.badgeClass).css({'border-color': matchInfo.color, 'color': matchInfo.color});
+        $('#gmodal-match').text(simPct + '%').attr('class', 'match-badge ' + matchInfo.badgeClass);
 
         $('#gmodal-match-pct').text(simPct + '%');
         $('#gmodal-cosine-score').text(`(Cosine: ${cosineScore})`);
 
         let activeXaiText = (currentLang === 'en') ? (xaiEn || xaiId) : (xaiId || xaiEn);
-        $('#gmodal-xai').html(escapeHtml(activeXaiText));
+        $('#gmodal-xai').text(activeXaiText);
 
         let isSparse = card.attr('data-is-sparse') === 'true';
         if (isSparse) {
@@ -1157,17 +1322,36 @@ $(document).ready(function() {
 
         let fallbackText = (i18nDict[currentLang] && i18nDict[currentLang]['fallback_desc']) ? i18nDict[currentLang]['fallback_desc'] : 'Informasi detail untuk game ini belum tersedia di sistem kami.';
         if (!desc || desc.trim() === '' || desc === 'nan') {
-            $('#gmodal-desc').html(`<span data-i18n="fallback_desc">${fallbackText}</span>`);
+            $('#gmodal-desc').html(`<span data-i18n="fallback_desc">${escapeHtml(fallbackText)}</span>`);
             $('.gmodal-synopsis-notice').hide();
         } else {
-            let highlightedDesc = desc;
+            let highlightedDesc = escapeHtml(desc);
             if (topFeatures && (topFeatures.genres || topFeatures.tags)) {
                 let keywords = [];
-                if(topFeatures.genres) topFeatures.genres.forEach(g => keywords.push((typeof g === 'object' ? g.name : g).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-                if(topFeatures.tags) topFeatures.tags.forEach(t => keywords.push((typeof t === 'object' ? t.name : t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+                if (topFeatures.genres) {
+                    topFeatures.genres.forEach(g => {
+                        let rawName = (typeof g === 'object' && g !== null) ? (g.name || '') : String(g || '');
+                        if (rawName.trim()) {
+                            keywords.push(escapeHtml(rawName.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                        }
+                    });
+                }
+                if (topFeatures.tags) {
+                    topFeatures.tags.forEach(t => {
+                        let rawName = (typeof t === 'object' && t !== null) ? (t.name || '') : String(t || '');
+                        if (rawName.trim()) {
+                            keywords.push(escapeHtml(rawName.trim()).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+                        }
+                    });
+                }
                 if (keywords.length > 0) {
                     let regex = new RegExp(`\\b(${keywords.join('|')})\\b`, 'gi');
-                    highlightedDesc = highlightedDesc.replace(regex, '<span class="xai-highlight">$1</span>');
+                    highlightedDesc = highlightedDesc.replace(regex, function(match, p1, offset, fullStr) {
+                        const before = offset > 0 ? fullStr[offset - 1] : '';
+                        const after = fullStr[offset + match.length] || '';
+                        if (before === '&' && after === ';') return match;
+                        return `<span class="xai-highlight">${match}</span>`;
+                    });
                 }
             }
             $('#gmodal-desc').html(highlightedDesc);
@@ -1274,13 +1458,16 @@ $(document).ready(function() {
         let copiedText = (i18nDict[currentLang] && i18nDict[currentLang]['copied-text']) ? i18nDict[currentLang]['copied-text'] : 'Tersalin!';
         let originalBtnText = (i18nDict[currentLang] && i18nDict[currentLang]['gmodal-copy-btn']) ? i18nDict[currentLang]['gmodal-copy-btn'] : 'Salin Link Game';
 
-        navigator.clipboard.writeText(currentUrl).then(() => {
-            btn.html(`<i class="fas fa-check" style="transform: scale(1.1); transition: transform 0.2s ease;"></i> <span>${copiedText}</span>`);
+        copyTextToClipboard(currentUrl).then(() => {
+            btn.html(`<i class="fas fa-check" style="transform: scale(1.1); transition: transform 0.2s ease;"></i> <span>${escapeHtml(copiedText)}</span>`);
             btn.css({"background": "var(--gold)", "color": "#000", "border-color": "var(--gold)"});
             setTimeout(() => { 
-                btn.html(`<i class="fas fa-link"></i> <span data-i18n="gmodal-copy-btn">${originalBtnText}</span>`); 
+                btn.html(`<i class="fas fa-link"></i> <span data-i18n="gmodal-copy-btn">${escapeHtml(originalBtnText)}</span>`); 
                 btn.css({"background": "transparent", "color": "var(--gold)", "border-color": "var(--gold)"});
             }, 1500);
+        }).catch(() => {
+            let promptMsg = (currentLang === 'en') ? 'Copy this game link:' : 'Salin link game berikut:';
+            window.prompt(promptMsg, currentUrl);
         });
     });
 
@@ -1346,7 +1533,19 @@ $(document).ready(function() {
     });
 
     $(document).on('click', '#load-more-btn', function() {
-        $('.extra-card').fadeIn(400);
+        isExpandedAll = true;
+        const $newlyRevealed = $('.rec-grid .extra-card');
+        $newlyRevealed
+            .removeClass('extra-card show')
+            .addClass('is-visible stagger-anim')
+            .stop(true, true)
+            .css('display', '');
+        $newlyRevealed.each(function(index) {
+            const $card = $(this);
+            setTimeout(function() {
+                $card.addClass('show');
+            }, 20 + index * 60);
+        });
         $('#load-more-container').fadeOut(300);
     });
 
@@ -1364,22 +1563,25 @@ $(document).ready(function() {
         $('html, body').animate({ scrollTop: 0 }, 400);
     });
 
-    $('.match-badge').each(function() {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('.rec-card .match-badge').each(function() {
         let $this = $(this);
         let text = $this.text().trim();
-        let match = text.match(/(\d+)/);
+        let match = text.match(/(\d+(?:\.\d+)?)/);
         if (match) {
-            let targetVal = parseInt(match[1]);
+            let targetVal = parseFloat(match[1]);
+            if (prefersReducedMotion) {
+                $this.html(`<span class="match-val">${targetVal.toFixed(1)}</span>%`);
+                return;
+            }
             $({ countNum: 0 }).animate({ countNum: targetVal }, {
-                duration: 1000,
+                duration: 800,
                 easing: 'swing',
                 step: function() {
-                    let simText = (i18nDict[currentLang] && i18nDict[currentLang]['similarity_label']) ? i18nDict[currentLang]['similarity_label'] : 'Tingkat Kemiripan';
-                    $this.html(`<span class="match-val">${Math.floor(this.countNum)}</span>% <span class="similarity-text" data-i18n="similarity_label">${simText}</span>`);
+                    $this.html(`<span class="match-val">${this.countNum.toFixed(1)}</span>%`);
                 },
                 complete: function() {
-                    let simText = (i18nDict[currentLang] && i18nDict[currentLang]['similarity_label']) ? i18nDict[currentLang]['similarity_label'] : 'Tingkat Kemiripan';
-                    $this.html(`<span class="match-val">${targetVal}</span>% <span class="similarity-text" data-i18n="similarity_label">${simText}</span>`);
+                    $this.html(`<span class="match-val">${targetVal.toFixed(1)}</span>%`);
                 }
             });
         }
