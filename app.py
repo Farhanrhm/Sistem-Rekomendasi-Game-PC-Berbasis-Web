@@ -408,22 +408,160 @@ def parse_valid_top_n(raw_value: Any, default: int = 12) -> int:
         return default
 
 
-def normalize_text_field(value: Any, default: str = "") -> str:
-    """Normalize optional metadata text so None/NaN/'nan' never leak into payloads."""
+_TRAILING_SEMICOLON_PADDING_RE = re.compile(r';{2,}\s*$')
+_CORRUPT_NAME_MULTI_SEMICOLON_RE = re.compile(r';{2,}')
+_CORRUPT_NAME_HTML_TAG_RE = re.compile(
+    r'<\s*/?\s*(?:br|p|div|span|img|a|b|i|strong|em|ul|ol|li|h[1-6]|hr)\b[^>]*>',
+    re.IGNORECASE,
+)
+_CORRUPT_NAME_CONTROL_CHAR_RE = re.compile(r'[\x00-\x1f\x7f]')
+_VALID_STEAM_RATING_RE = re.compile(
+    r'^(?:'
+    r'(?:overwhelmingly|very|mostly)?\s*(?:positive|negative)'
+    r'|mixed'
+    r'|no\s+user\s+reviews'
+    r'|belum\s+ada\s+ulasan'
+    r'|\d+\s+user\s+reviews?'
+    r')$',
+    re.IGNORECASE,
+)
+
+
+def _is_missing_scalar(value: Any) -> bool:
+    """Return True if scalar value is None or NaN without requiring pandas at import time."""
     if value is None:
-        return default
+        return True
     if isinstance(value, float) and math.isnan(value):
-        return default
+        return True
     if pd is not None:
         try:
             if pd.isna(value):
-                return default
+                return True
         except (TypeError, ValueError):
             pass
+    return False
+
+
+def normalize_text_field(value: Any, default: str = "") -> str:
+    """Normalize optional metadata text, stripping trailing ';;+' export padding."""
+    if _is_missing_scalar(value):
+        return default
     text = str(value).strip()
+    if text:
+        text = _TRAILING_SEMICOLON_PADDING_RE.sub('', text).strip()
     if not text or text.lower() in ('nan', 'none', 'null'):
         return default
     return text
+
+
+def _is_valid_catalog_row(row: Any) -> bool:
+    """Return True if a catalog row has structurally valid game metadata.
+
+    Quarantines CSV-shifted rows (repeated semicolons, HTML tags, or control characters in
+    title; non-positive appid; non-URL header_image prose; invalid Steam rating text; or rows
+    missing both header_image and rating) while staying compatible with minimal mock rows.
+    """
+    if not hasattr(row, 'get'):
+        return False
+
+    raw_name = row.get('name', None)
+    if _is_missing_scalar(raw_name):
+        return False
+    name = str(raw_name)
+    name_stripped = name.strip()
+    if not name_stripped or name_stripped.lower() in ('nan', 'none', 'null'):
+        return False
+    if (
+        _CORRUPT_NAME_MULTI_SEMICOLON_RE.search(name)
+        or _CORRUPT_NAME_HTML_TAG_RE.search(name)
+        or _CORRUPT_NAME_CONTROL_CHAR_RE.search(name)
+    ):
+        return False
+
+    try:
+        has_appid = 'steam_appid' in row
+        has_img = 'header_image' in row
+        has_rating = 'rating' in row
+    except TypeError:
+        return False
+
+    if has_appid and safe_int(row.get('steam_appid'), 0) <= 0:
+        return False
+
+    has_valid_img = False
+    if has_img:
+        raw_img = row.get('header_image')
+        if not _is_missing_scalar(raw_img):
+            img_s = str(raw_img).strip()
+            if img_s and img_s.lower() not in ('nan', 'none', 'null'):
+                if img_s.startswith(('http://', 'https://')):
+                    has_valid_img = True
+                else:
+                    return False
+
+    has_valid_rating = False
+    if has_rating:
+        raw_rating = row.get('rating')
+        if not _is_missing_scalar(raw_rating):
+            rating_s = re.sub(r'\s+', ' ', str(raw_rating).strip())
+            if rating_s and rating_s.lower() not in ('nan', 'none', 'null'):
+                if _VALID_STEAM_RATING_RE.fullmatch(rating_s):
+                    has_valid_rating = True
+                else:
+                    return False
+
+    if has_img and has_rating and not has_valid_img and not has_valid_rating:
+        return False
+
+    return True
+
+
+def _compute_valid_row_mask(df_target: pd.DataFrame) -> Any:
+    """Build a boolean NumPy mask marking valid catalog rows in a single pass."""
+    n_rows = len(df_target)
+    if n_rows == 0 or 'name' not in df_target.columns:
+        return np.zeros(n_rows, dtype=bool)
+
+    has_appid = 'steam_appid' in df_target.columns
+    has_img = 'header_image' in df_target.columns
+    has_rating = 'rating' in df_target.columns
+
+    names = df_target['name'].tolist()
+    appids = df_target['steam_appid'].tolist() if has_appid else None
+    imgs = df_target['header_image'].tolist() if has_img else None
+    ratings = df_target['rating'].tolist() if has_rating else None
+
+    mask = np.empty(n_rows, dtype=bool)
+    for i in range(n_rows):
+        row_dict: Dict[str, Any] = {'name': names[i]}
+        if has_appid:
+            row_dict['steam_appid'] = appids[i]
+        if has_img:
+            row_dict['header_image'] = imgs[i]
+        if has_rating:
+            row_dict['rating'] = ratings[i]
+        mask[i] = _is_valid_catalog_row(row_dict)
+    return mask
+
+
+def _get_valid_row_mask(df_target: pd.DataFrame) -> Any:
+    """Return cached boolean validity mask for the active catalog or compute for custom DataFrames."""
+    if (
+        _valid_row_mask is not None
+        and _title_index_df_id == id(df_target)
+        and len(_valid_row_mask) == len(df_target)
+    ):
+        return _valid_row_mask
+    return _compute_valid_row_mask(df_target)
+
+
+def _is_valid_pos(pos: int, df_target: pd.DataFrame) -> bool:
+    """Check whether positional row index pos passes catalog integrity validation."""
+    if pos < 0 or pos >= len(df_target):
+        return False
+    if _valid_pos_set is not None and _title_index_df_id == id(df_target):
+        return pos in _valid_pos_set
+    return _is_valid_catalog_row(df_target.iloc[pos])
 
 
 def parse_delimited_list(value: Any, sep: str = ';') -> List[str]:
@@ -480,9 +618,12 @@ def normalize_game_metadata(row: Any) -> Dict[str, Any]:
 
 
 def _rank_substring_matches(df_target: pd.DataFrame, term: str) -> pd.DataFrame:
-    """Filter titles containing term and rank by prefix match then positive reviews."""
+    """Filter valid catalog titles containing term and rank by prefix match then positive reviews."""
+    if df_target is None or df_target.empty or 'name' not in df_target.columns:
+        return df_target.iloc[0:0] if df_target is not None else df_target
+    valid_mask = _get_valid_row_mask(df_target)
     name_lower = df_target['name'].fillna('').str.lower()
-    substring_matches = df_target[name_lower.str.contains(term, regex=False, na=False)]
+    substring_matches = df_target[valid_mask & name_lower.str.contains(term, regex=False, na=False)]
     if substring_matches.empty:
         return substring_matches
 
@@ -615,15 +756,23 @@ indices: Optional[pd.Series] = None
 _title_search_entries: Optional[Tuple[Tuple[str, str, int, Tuple[str, ...]], ...]] = None
 _title_entries_by_len: Optional[Dict[int, Tuple[Tuple[str, str, int, Tuple[str, ...]], ...]]] = None
 _title_index_df_id: Optional[int] = None
+_valid_row_mask: Optional[Any] = None
+_valid_pos_set: Optional[frozenset] = None
 
 
 def _build_title_search_index(df_target: pd.DataFrame) -> None:
-    """Precompute lowercase titles, lengths, and word tokens once after lazy model load."""
-    global _title_search_entries, _title_entries_by_len, _title_index_df_id
+    """Build catalog quarantine mask, valid position set, and title search index once after load."""
+    global _title_search_entries, _title_entries_by_len, _title_index_df_id, _valid_row_mask, _valid_pos_set
+    valid_mask = _compute_valid_row_mask(df_target)
     entries: List[Tuple[str, str, int, Tuple[str, ...]]] = []
     buckets: Dict[int, List[Tuple[str, str, int, Tuple[str, ...]]]] = {}
     seen_names: set = set()
-    for raw_name in df_target['name'].dropna():
+    valid_positions: List[int] = []
+    raw_names = df_target['name'].tolist() if 'name' in df_target.columns else []
+    for pos, (is_valid, raw_name) in enumerate(zip(valid_mask, raw_names)):
+        if not is_valid:
+            continue
+        valid_positions.append(pos)
         name = str(raw_name)
         if name in seen_names:
             continue
@@ -634,6 +783,8 @@ def _build_title_search_index(df_target: pd.DataFrame) -> None:
         entry = (name, name_lower, n_len, words)
         entries.append(entry)
         buckets.setdefault(n_len, []).append(entry)
+    _valid_row_mask = valid_mask
+    _valid_pos_set = frozenset(valid_positions)
     _title_search_entries = tuple(entries)
     _title_entries_by_len = {length: tuple(items) for length, items in buckets.items()}
     _title_index_df_id = id(df_target)
@@ -797,10 +948,10 @@ def _find_exact_match_pos(
     df_target: pd.DataFrame,
     indices_map: Optional[pd.Series]
 ) -> Optional[int]:
-    """Locate positional row index for an exact title match using prebuilt indices lookup.
+    """Locate positional row index for an exact valid title match using prebuilt indices lookup.
 
-    Handles scalar labels and duplicate-title Series entries from indices.pkl, falling back
-    to DataFrame comparison only when indices_map is absent or out of sync with df_target.
+    Handles scalar labels and duplicate-title Series entries from indices.pkl, skips quarantined
+    rows, and falls back to DataFrame comparison only when indices_map is absent or out of sync.
     """
     if df_target is None or df_target.empty or not query_lower:
         return None
@@ -808,21 +959,37 @@ def _find_exact_match_pos(
     if indices_map is not None:
         if query_lower in indices_map.index:
             matched = indices_map.loc[query_lower]
-            label = matched.iloc[0] if hasattr(matched, 'iloc') else matched
-            if label in df_target.index:
-                matched_name = normalize_text_field(df_target.loc[label, 'name'], '').lower()
-                if matched_name == query_lower:
-                    pos = df_target.index.get_loc(label)
-                    return int(pos[0]) if isinstance(pos, (list, tuple)) else int(pos)
+            labels = list(matched.iloc[:]) if hasattr(matched, 'iloc') else [matched]
+            for label in labels:
+                if label not in df_target.index:
+                    continue
+                raw_pos = df_target.index.get_loc(label)
+                if isinstance(raw_pos, (int, np.integer)):
+                    positions = [int(raw_pos)]
+                elif isinstance(raw_pos, slice):
+                    positions = list(range(*raw_pos.indices(len(df_target))))
+                elif isinstance(raw_pos, (list, tuple)):
+                    positions = [int(p) for p in raw_pos]
+                else:
+                    positions = [int(p) for p in np.flatnonzero(raw_pos)]
+                for pos_int in positions:
+                    if not _is_valid_pos(pos_int, df_target):
+                        continue
+                    matched_name = normalize_text_field(df_target.iloc[pos_int].get('name', ''), '').lower()
+                    if matched_name == query_lower:
+                        return pos_int
+            if len(indices_map) == len(df_target):
+                return None
         elif len(indices_map) == len(df_target):
             # indices_map covers the active dataset; skip O(N) exact scan on miss
             return None
 
-    matches = df_target[df_target['name'].fillna('').str.lower() == query_lower]
-    if matches.empty:
+    valid_mask = _get_valid_row_mask(df_target)
+    name_eq = df_target['name'].fillna('').str.lower().to_numpy() == query_lower
+    matched_positions = np.flatnonzero(valid_mask & name_eq)
+    if len(matched_positions) == 0:
         return None
-    pos = df_target.index.get_loc(matches.index[0])
-    return int(pos[0]) if isinstance(pos, (list, tuple)) else int(pos)
+    return int(matched_positions[0])
 
 
 def _resolve_target_game_pos(
@@ -942,7 +1109,8 @@ def fuzzy_find_closest_titles(
                 if score is not None:
                     candidates.append((name, score))
     else:
-        for raw_name in df_target['name'].dropna().unique():
+        valid_df = df_target[_get_valid_row_mask(df_target)]
+        for raw_name in valid_df['name'].dropna().unique():
             name = str(raw_name)
             name_lower = name.lower()
             n_len = len(name_lower)
@@ -1226,6 +1394,9 @@ def _rank_recommendation_candidates(
     final_ranking_scores = sim_scores * penalty_factors
     t_sparse_dur = time.time() - t_sparse_start
 
+    valid_mask = _get_valid_row_mask(df_target)
+    if len(valid_mask) == len(final_ranking_scores):
+        final_ranking_scores[~valid_mask] = -1.0
     final_ranking_scores[target_pos] = -1.0
 
     # Round primary sort key to 3 decimals so positive_reviews breaks near-ties (< 0.001)
@@ -1559,7 +1730,8 @@ def _cached_search_suggestions(query: str) -> Tuple[str, ...]:
                 if len(matches) >= 7:
                     break
     elif df is not None:
-        matches = df[df['name'].fillna('').str.lower().str.contains(query, regex=False, na=False)]['name'].head(7).tolist()
+        valid_df = df[_get_valid_row_mask(df)]
+        matches = valid_df[valid_df['name'].fillna('').str.lower().str.contains(query, regex=False, na=False)]['name'].head(7).tolist()
 
     if not matches and df is not None:
         matches = fuzzy_find_closest_titles(query, df, limit=7)
