@@ -671,6 +671,46 @@ img { transition: none !important; }
     border-color: rgba(110, 74, 12, 0.38);
 }
 
+/* TARGET CORPUS TRANSPARENCY BANNER (SPARSE / ZERO-VECTOR) */
+.target-corpus-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+    border-radius: var(--r-md);
+    font-size: 0.82rem;
+    line-height: 1.5;
+    font-family: var(--font-body);
+    width: 100%;
+    box-sizing: border-box;
+}
+.target-corpus-banner i {
+    margin-top: 3px;
+    flex-shrink: 0;
+    font-size: 0.9rem;
+}
+.target-corpus-banner-sparse {
+    background: #172030;
+    border: 1px solid #3b5984;
+    color: #bfdbfe;
+}
+[data-theme="light"] .target-corpus-banner-sparse {
+    background: #eaf1fb;
+    border-color: #93b4e0;
+    color: #1e3a6d;
+}
+.target-corpus-banner-zero {
+    background: #241d11;
+    border: 1px solid #8a6421;
+    color: #f6d58e;
+}
+[data-theme="light"] .target-corpus-banner-zero {
+    background: #f9efd9;
+    border-color: #c59b49;
+    color: #5c3d08;
+}
+
 /* SPOTLIGHT */
 .spotlight { display: grid; grid-template-columns: 440px 1fr; border: 1px solid var(--border-md); border-radius: var(--r-lg); overflow: hidden; margin-bottom: 2.8rem; background: var(--bg-card); }
 [data-theme="light"] .spotlight { box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); }
@@ -742,6 +782,38 @@ img { transition: none !important; }
 .match-badge.badge-match-low {
     border-color: rgba(255, 255, 255, 0.35);
     color: #e5e5e5;
+}
+.match-badge.badge-match-sparse {
+    background: rgba(30, 32, 38, 0.92);
+    border-color: #94a3b8;
+    color: #e2e8f0;
+}
+[data-theme="light"] .match-badge.badge-match-sparse {
+    background: rgba(30, 32, 38, 0.92);
+    border-color: #94a3b8;
+    color: #e2e8f0;
+}
+.badge-sparse-only {
+    background: #232730;
+    color: #cbd5e1;
+    border: 1px solid #475569;
+    font-family: var(--font-mono);
+    font-size: 0.6rem;
+    padding: 2px 7px;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 500;
+}
+.badge-sparse-only i {
+    font-size: 0.62rem;
+    color: inherit;
+}
+[data-theme="light"] .badge-sparse-only {
+    background: #edf1f7;
+    color: #334155;
+    border-color: #94a3b8;
 }
 .badge-tight-cluster {
     background: var(--bg-surface);

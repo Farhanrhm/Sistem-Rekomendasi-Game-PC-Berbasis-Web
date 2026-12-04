@@ -1390,7 +1390,9 @@ def _rank_recommendation_candidates(
     )
 
     t_sparse_start = time.time()
-    penalty_factors = np.where(is_sparse_arr, 0.90, 1.00)
+    target_is_sparse = bool(is_sparse_arr[target_pos]) if 0 <= target_pos < len(is_sparse_arr) else False
+    sparse_penalty_factor = 0.90 if target_is_sparse else 0.75
+    penalty_factors = np.where(is_sparse_arr, sparse_penalty_factor, 1.00)
     final_ranking_scores = sim_scores * penalty_factors
     t_sparse_dur = time.time() - t_sparse_start
 
@@ -1437,13 +1439,16 @@ def _is_duplicate_or_variant(
 def _build_recommendation_item(
     cand: Dict[str, Any],
     cand_row: Any,
-    xai_explanation: Dict[str, Any]
+    xai_explanation: Dict[str, Any],
+    target_is_sparse: bool = False
 ) -> Dict[str, Any]:
     """Build normalized recommendation dictionary preserving API and Jinja2 template keys."""
     meta = normalize_game_metadata(cand_row)
     sim_score_raw = safe_float(cand.get('sim_score', 0.0), 0.0)
     sim_percentage = round(sim_score_raw * 100, 1)
     sim_score_val = round(sim_score_raw, 2)
+    cand_is_sparse = bool(cand.get('is_sparse_corpus', False))
+    is_sparse_match = bool(target_is_sparse or cand_is_sparse)
 
     return {
         'game_title': meta['name'],
@@ -1463,7 +1468,8 @@ def _build_recommendation_item(
         'similarity_percentage': sim_percentage,
         'similarity_pct': safe_int(round(sim_percentage), 0),
         'cosine_score': f"{sim_score_val:.2f}",
-        'is_sparse_corpus': bool(cand.get('is_sparse_corpus', False)),
+        'is_sparse_corpus': cand_is_sparse,
+        'is_sparse_match': is_sparse_match,
         'top_features': xai_explanation['top_features'],
         'other_features': xai_explanation['other_features'],
         'xai_text_id': xai_explanation['xai_text_id'],
@@ -1473,13 +1479,24 @@ def _build_recommendation_item(
     }
 
 
-def _build_target_game_payload(target_row: Any) -> Dict[str, Any]:
+def _build_target_game_payload(
+    target_row: Any,
+    target_is_sparse: Optional[bool] = None,
+    target_is_zero_vector: bool = False
+) -> Dict[str, Any]:
     """Build normalized target game dictionary preserving API and Jinja2 template keys."""
     meta = normalize_game_metadata(target_row)
+    resolved_sparse = (
+        check_is_sparse_corpus(target_row)
+        if target_is_sparse is None
+        else bool(target_is_sparse)
+    )
     return {
         **meta,
         'similarity_score': 100.0,
-        'is_sparse_corpus': check_is_sparse_corpus(target_row),
+        'is_sparse_corpus': resolved_sparse,
+        'target_is_sparse': resolved_sparse,
+        'target_is_zero_vector': bool(target_is_zero_vector),
         'explanation': "Game target pencarian utama.",
     }
 
@@ -1514,6 +1531,15 @@ def _cached_compute_recommendations(
     t0 = time.time()
     target_row = df.iloc[target_pos]
     game_target_name = normalize_text_field(target_row.get('name', ''), '')
+    target_is_zero_vector = bool(getattr(tfidf_matrix[target_pos], 'nnz', 0) == 0)
+    if 'is_sparse_corpus' in df.columns:
+        raw_target_sparse = target_row.get('is_sparse_corpus', False)
+        target_is_sparse = bool(
+            (False if _is_missing_scalar(raw_target_sparse) else raw_target_sparse)
+            or target_is_zero_vector
+        )
+    else:
+        target_is_sparse = bool(check_is_sparse_corpus(target_row) or target_is_zero_vector)
 
     candidates, t_cosine_dur, t_sparse_dur, t_sort_dur = _rank_recommendation_candidates(
         target_pos, df, tfidf_matrix, max_candidates=100
@@ -1542,14 +1568,23 @@ def _cached_compute_recommendations(
             t_xai_sum += (time.time() - t_xai_start)
 
             accepted_recommendations.append(
-                _build_recommendation_item(cand, cand_row, xai_explanation)
+                _build_recommendation_item(
+                    cand,
+                    cand_row,
+                    xai_explanation,
+                    target_is_sparse=target_is_sparse,
+                )
             )
 
         if len(accepted_recommendations) >= top_n:
             break
 
     _apply_tight_cluster_flags(accepted_recommendations)
-    target_data = _build_target_game_payload(target_row)
+    target_data = _build_target_game_payload(
+        target_row,
+        target_is_sparse=target_is_sparse,
+        target_is_zero_vector=target_is_zero_vector,
+    )
     t_end = time.time()
 
     # Latency profiling log with sanitized target name to prevent log forging
@@ -1568,6 +1603,8 @@ def _cached_compute_recommendations(
     return {
         'target_game': target_data,
         'recommendations': accepted_recommendations,
+        'target_is_sparse': target_is_sparse,
+        'target_is_zero_vector': target_is_zero_vector,
     }
 
 
@@ -1589,6 +1626,8 @@ def _cached_get_recommendations(
     return {
         'target_game': base_payload['target_game'],
         'recommendations': base_payload['recommendations'],
+        'target_is_sparse': base_payload['target_is_sparse'],
+        'target_is_zero_vector': base_payload['target_is_zero_vector'],
         'corrected_from': corrected_from
     }, None
 
@@ -1625,6 +1664,8 @@ def home() -> Union[Response, str, Tuple[str, int]]:
     error = None
     error_type = None
     target_game = None
+    target_is_sparse = False
+    target_is_zero_vector = False
     recommendations = None
     status_code = 200
 
@@ -1654,6 +1695,8 @@ def home() -> Union[Response, str, Tuple[str, int]]:
                 suggestions = popular_suggestions
         else:
             target_game = result['target_game']
+            target_is_sparse = bool(result.get('target_is_sparse', False))
+            target_is_zero_vector = bool(result.get('target_is_zero_vector', False))
             rec_list = result['recommendations']
             corrected_from = result.get('corrected_from')
 
@@ -1666,6 +1709,8 @@ def home() -> Union[Response, str, Tuple[str, int]]:
         top_n=top_n,
         actual_title=target_game['name'] if target_game else search_query,
         target_game=target_game,
+        target_is_sparse=target_is_sparse,
+        target_is_zero_vector=target_is_zero_vector,
         json_ld=_build_game_json_ld(target_game) if target_game else None,
         recommendations=recommendations if target_game else None,
         suggestions=suggestions,

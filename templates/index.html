@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.20">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.21">
     <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.16"></script>
 
     {% if json_ld %}
@@ -214,6 +214,17 @@
                         {% endif %}
                     </div>
                 </div>
+                {% if target_is_zero_vector %}
+                <div id="target-corpus-banner" class="target-corpus-banner target-corpus-banner-zero" role="status">
+                    <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                    <span data-i18n="target-zero-vector-banner">Game referensi ini belum memiliki deskripsi maupun kata kunci unik di indeks TF-IDF, sehingga seluruh skor kemiripan bernilai 0,0% dan daftar berikut hanya disusun berdasarkan popularitas ulasan.</span>
+                </div>
+                {% elif target_is_sparse %}
+                <div id="target-corpus-banner" class="target-corpus-banner target-corpus-banner-sparse" role="status">
+                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    <span data-i18n="target-sparse-banner">Game referensi ini belum memiliki sinopsis lengkap di katalog kami. Skor kemiripan dihitung hanya dari genre dan tag, sehingga angka 100% menunjukkan kecocokan label dasar, bukan kesamaan cerita atau mekanik secara mendalam.</span>
+                </div>
+                {% endif %}
                 <div class="spotlight">
                     <div class="spotlight-img-wrap" style="--bg-img: url('{{ row['header_image'] }}');">
                         <span class="spotlight-label" data-i18n="main-game">Main Game</span>
@@ -349,7 +360,8 @@
                 {% for row in recommendations %}
                     {% if not loop.first %}
                     {% set sim = (row['similarity_percentage']|default(row['similarity_score']|float * 100)|float) %}
-                    <div class="rec-card {% if loop.index >= 10 %}extra-card{% endif %} {% if sim >= 80 %}high-match{% endif %}" 
+                    {% set is_sparse_match = (row['is_sparse_match'] if 'is_sparse_match' in row else (target_is_sparse or ('is_sparse_corpus' in row and row['is_sparse_corpus']))) %}
+                    <div class="rec-card {% if loop.index >= 10 %}extra-card{% endif %} {% if not is_sparse_match and sim >= 40 %}high-match{% endif %}" 
                          {% if loop.index >= 10 %}style="display: none;"{% endif %}
                          data-name="{{ row['name'] }}"
                          data-appid="{{ row['steam_appid'] }}"
@@ -370,15 +382,18 @@
                          data-genres-raw="{{ row['genres'] if 'genres' in row else '' }}"
                          data-tags-raw="{{ row['tags'] if 'tags' in row else '' }}"
                          data-is-sparse="{{ 'true' if ('is_sparse_corpus' in row and row['is_sparse_corpus']) else 'false' }}"
+                         data-is-sparse-match="{{ 'true' if is_sparse_match else 'false' }}"
                          data-desc="{{ (row['short_description'] | striptags) if ('short_description' in row and row['short_description'] and row['short_description'] != 'nan') else (row['detailed_description'] | striptags | truncate(250)) if ('detailed_description' in row and row['detailed_description'] and row['detailed_description'] != 'nan') else '' }}"
                          data-exp-id="{{ row['xai_explanation']['xai_text_id'] if 'xai_explanation' in row and 'xai_text_id' in row['xai_explanation'] else row['xai_text_id'] if 'xai_text_id' in row else '' }}"
                          data-exp-en="{{ row['xai_explanation']['xai_text_en'] if 'xai_explanation' in row and 'xai_text_en' in row['xai_explanation'] else row['xai_text_en'] if 'xai_text_en' in row else '' }}">
                         <div class="rec-card-img">
                             <img src="{{ row['header_image'] }}" alt="{{ row['name'] }}" loading="lazy" width="616" height="353"
                                  data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg">
-                            {% if sim >= 80 %}
+                            {% if is_sparse_match %}
+                                {% set badge_class = "badge-match-sparse" %}
+                            {% elif sim >= 40 %}
                                 {% set badge_class = "badge-match-high" %}
-                            {% elif sim >= 60 %}
+                            {% elif sim >= 20 %}
                                 {% set badge_class = "badge-match-med" %}
                             {% else %}
                                 {% set badge_class = "badge-match-low" %}
@@ -397,6 +412,14 @@
                                 </span>
                             </div>
                             <div class="rec-mini-tags">
+                                {% if is_sparse_match %}
+                                    <span class="badge-sparse-only"
+                                          title="Skor dihitung hanya dari kecocokan genre dan tag."
+                                          data-i18n-title="sparse_only_badge_title">
+                                        <i class="fas fa-tags" aria-hidden="true"></i>
+                                        <span data-i18n="sparse_only_badge">Hanya Genre &amp; Tag</span>
+                                    </span>
+                                {% endif %}
                                 {% if 'is_tight_cluster' in row and row['is_tight_cluster'] %}
                                     <span class="badge-tight-cluster" 
                                           title="Beberapa game memiliki tingkat kemiripan yang sangat berdekatan."
@@ -565,6 +588,6 @@
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.19"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.20"></script>
 </body>
 </html>

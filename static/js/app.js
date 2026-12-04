@@ -128,10 +128,13 @@ function setLang(lang, animate = false, isInitialLoad = false) {
     }
 }
 
-// MATCH THRESHOLDS & HELPER
-const MATCH_THRESHOLDS = { HIGH: 80, MEDIUM: 60 };
+// MATCH THRESHOLDS & HELPER (calibrated to rich TF-IDF cosine distribution)
+const MATCH_THRESHOLDS = { HIGH: 40, MEDIUM: 20 };
 
-function getMatchTier(simPct) {
+function getMatchTier(simPct, isSparseMatch = false) {
+    if (isSparseMatch) {
+        return { tier: 'sparse', color: 'var(--text-2)', badgeClass: 'badge-match-sparse' };
+    }
     let score = parseFloat(simPct) || 0;
     if (score >= MATCH_THRESHOLDS.HIGH) {
         return { tier: 'high', color: 'var(--gold-bright)', badgeClass: 'badge-match-high' };
@@ -203,6 +206,10 @@ const i18nDict = {
         "calc_method_desc": "TF-IDF + Cosine Similarity",
         "view_xai_btn": "Lihat Penjelasan XAI",
         "tight_cluster_badge": "Skor Serupa",
+        "sparse_only_badge": "Hanya Genre &amp; Tag",
+        "sparse_only_badge_title": "Skor dihitung hanya dari kecocokan genre dan tag.",
+        "target-sparse-banner": "Game referensi ini belum memiliki sinopsis lengkap di katalog kami. Skor kemiripan dihitung hanya dari genre dan tag, sehingga angka 100% menunjukkan kecocokan label dasar, bukan kesamaan cerita atau mekanik secara mendalam.",
+        "target-zero-vector-banner": "Game referensi ini belum memiliki deskripsi maupun kata kunci unik di indeks TF-IDF, sehingga seluruh skor kemiripan bernilai 0,0% dan daftar berikut hanya disusun berdasarkan popularitas ulasan.",
         "synopsis-lang-notice-text": "Sinopsis ini ditampilkan dalam Bahasa Inggris karena developer game belum menyediakan terjemahan resmi Bahasa Indonesia di Steam.",
         "sparse-notice": "Skor kemiripan ini dihitung hanya dari genre & tag karena deskripsi lengkap game ini belum tersedia di database kami, sehingga tingkat akurasinya mungkin lebih terbatas dibanding game dengan deskripsi lengkap.",
         "similarity-tooltip": "Skor ini dihitung menggunakan Cosine Similarity dari fitur game (genre, tag, deskripsi). Semakin tinggi persentasenya, semakin mirip dengan game referensimu.",
@@ -278,6 +285,10 @@ const i18nDict = {
         "calc_method_desc": "TF-IDF + Cosine Similarity",
         "view_xai_btn": "View XAI Explanation",
         "tight_cluster_badge": "Similar Scores",
+        "sparse_only_badge": "Genre &amp; Tag Only",
+        "sparse_only_badge_title": "Score is based on genre and tag overlap only.",
+        "target-sparse-banner": "This reference game has no full synopsis in our catalog. Similarity scores come from genres and tags only, so 100% reflects matching base labels rather than deep story or gameplay overlap.",
+        "target-zero-vector-banner": "This reference game has no synopsis or distinctive keywords in our TF-IDF index, so all similarity scores are 0.0% and the list below is ordered by review count only.",
         "synopsis-lang-notice-text": "This synopsis is displayed in English because the game developer has not provided an official Indonesian translation on Steam.",
         "sparse-notice": "This similarity score is based only on genre & tag data, as a full description for this game is not yet available in our database, so accuracy may be more limited compared to games with full descriptions.",
         "similarity-tooltip": "This score is calculated using Cosine Similarity across game features (genre, tags, description). Higher percentage means more similar to your reference game.",
@@ -369,7 +380,8 @@ function syncOpenGameModalLanguage(safeLang) {
     const activeXaiText = (safeLang === 'en') ? (xaiEn || xaiId) : (xaiId || xaiEn);
     $('#gmodal-xai').text(activeXaiText);
 
-    if (activeCard.attr('data-is-sparse') === 'true') {
+    const isSparseMatch = (activeCard.attr('data-is-sparse-match') === 'true') || (activeCard.attr('data-is-sparse') === 'true');
+    if (isSparseMatch) {
         const sparseMsg = getI18nValue(safeLang, 'sparse-notice') || '';
         $('#gmodal-sparse-notice-text').text(sparseMsg);
     }
@@ -1609,6 +1621,7 @@ $(document).ready(function() {
             xaiId: card.attr('data-xai-id') || card.attr('data-exp-id') || '',
             xaiEn: card.attr('data-xai-en') || card.attr('data-exp-en') || '',
             isSparse: card.attr('data-is-sparse') === 'true',
+            isSparseMatch: (card.attr('data-is-sparse-match') === 'true') || (card.attr('data-is-sparse') === 'true'),
             desc: card.attr('data-desc') || '',
             topFeatures: topFeatures,
             otherFeatures: otherFeatures
@@ -1676,7 +1689,7 @@ $(document).ready(function() {
         card.addClass('active-modal-card');
 
         const data = extractCardModalData(card);
-        const matchInfo = getMatchTier(data.simPct);
+        const matchInfo = getMatchTier(data.simPct, data.isSparseMatch);
 
         const gmodalImg = document.getElementById('gmodal-img');
         const safeAppId = isPositiveIntId(data.appid) ? data.appid.trim() : '';
@@ -1709,7 +1722,7 @@ $(document).ready(function() {
         const activeXaiText = (currentLang === 'en') ? (data.xaiEn || data.xaiId) : (data.xaiId || data.xaiEn);
         $('#gmodal-xai').text(activeXaiText);
 
-        if (data.isSparse) {
+        if (data.isSparseMatch) {
             const sparseMsg = getI18nValue(currentLang, 'sparse-notice') || '';
             $('#gmodal-sparse-notice-text').text(sparseMsg);
             $('#gmodal-sparse-notice').show();
