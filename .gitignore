@@ -40,7 +40,7 @@ merge_dataset.py
 text_preprocessing.py
 run_eval.py
 build_model.py
-tests/test_security.py
+*tests/
 
 # Antislop / AI Agent skills & pointers
 .agents/

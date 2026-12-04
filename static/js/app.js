@@ -134,6 +134,9 @@ const i18nDict = {
         "gmodal-copy-btn": "Salin Link Game",
         "copied-text": "Tersalin!",
         "autocorrect-notice": "Hasil untuk '{actual}' (dikoreksi dari '{query}')",
+        "error-not-found": "Game '{game_name}' tidak ditemukan dalam sistem kami.",
+        "empty-filter-msg": "Tidak ada game rekomendasi yang cocok dengan kombinasi filter ini.",
+        "modal-close-label": "Tutup",
         "hero-showcase-badge": "Katalog Pilihan Steam",
         "hero-showcase-hint": "Klik kartu untuk analisis rekomendasi instan",
         "footer-text": "LevelFind &copy; 2026 &mdash; Sistem Rekomendasi Game PC"
@@ -209,6 +212,8 @@ const i18nDict = {
         "copied-text": "Copied!",
         "autocorrect-notice": "Showing results for '{actual}' (corrected from '{query}')",
         "error-not-found": "Game '{game_name}' was not found in our system.",
+        "empty-filter-msg": "No recommended games match this filter combination.",
+        "modal-close-label": "Close",
         "footer-text": "LevelFind &copy; 2026 &mdash; PC Game Recommendation System"
     }
 };
@@ -306,8 +311,15 @@ function updateDOMText(lang, isInitialLoad = false) {
 
     $('[data-i18n-title]').each(function() {
         const key = $(this).attr('data-i18n-title');
-        if (i18nDict[lang][key]) {
+        if (i18nDict[lang] && i18nDict[lang][key]) {
             $(this).attr('title', i18nDict[lang][key]);
+        }
+    });
+
+    $('[data-i18n-aria-label]').each(function() {
+        const key = $(this).attr('data-i18n-aria-label');
+        if (i18nDict[lang] && i18nDict[lang][key]) {
+            $(this).attr('aria-label', i18nDict[lang][key]);
         }
     });
 
@@ -430,13 +442,22 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
 
     const isSticky = Boolean(options.isSticky);
     const minWidth = options.minWidth || 0;
+    const menuId = options.menuId || `${inputEl.id || 'autocomplete'}-listbox`;
 
     const menu = document.createElement("ul");
+    menu.id = menuId;
     menu.className = "custom-autocomplete-menu";
+    menu.setAttribute("role", "listbox");
     if (isSticky) {
         menu.classList.add("is-sticky-menu");
     }
     document.body.appendChild(menu);
+
+    inputEl.setAttribute("role", "combobox");
+    inputEl.setAttribute("aria-autocomplete", "list");
+    inputEl.setAttribute("aria-haspopup", "listbox");
+    inputEl.setAttribute("aria-expanded", "false");
+    inputEl.setAttribute("aria-controls", menuId);
 
     let debounceTimer = null;
     let activeIndex = -1;
@@ -466,6 +487,8 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
         menu.classList.remove("show");
         menu.innerHTML = "";
         activeIndex = -1;
+        inputEl.setAttribute("aria-expanded", "false");
+        inputEl.removeAttribute("aria-activedescendant");
     }
 
     function submitSelectedTitle(selectedTitle) {
@@ -488,15 +511,19 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
     function renderSuggestions(items) {
         menu.innerHTML = "";
         activeIndex = -1;
+        inputEl.removeAttribute("aria-activedescendant");
 
-        if (!items || items.length === 0) {
+        if (!items || !Array.isArray(items) || items.length === 0) {
             hideMenu();
             return;
         }
 
-        items.forEach((item) => {
+        items.forEach((item, idx) => {
             const li = document.createElement("li");
+            li.id = `${menuId}-option-${idx}`;
             li.className = "custom-autocomplete-item";
+            li.setAttribute("role", "option");
+            li.setAttribute("aria-selected", "false");
             li.textContent = typeof item === 'object' ? item.label || item.value : item;
             li.addEventListener("click", () => {
                 submitSelectedTitle(li.textContent.trim());
@@ -506,24 +533,37 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
 
         positionMenu();
         menu.classList.add("show");
+        inputEl.setAttribute("aria-expanded", "true");
     }
 
     function highlightItem(index) {
         const children = menu.querySelectorAll(".custom-autocomplete-item");
+        let activeOptionId = "";
         children.forEach((child, i) => {
             if (i === index) {
                 child.classList.add("active");
+                child.setAttribute("aria-selected", "true");
+                activeOptionId = child.id;
                 child.scrollIntoView({ block: "nearest" });
             } else {
                 child.classList.remove("active");
+                child.setAttribute("aria-selected", "false");
             }
         });
+        if (activeOptionId) {
+            inputEl.setAttribute("aria-activedescendant", activeOptionId);
+        } else {
+            inputEl.removeAttribute("aria-activedescendant");
+        }
     }
 
     function fetchSuggestions(term) {
         const reqId = ++latestRequestId;
         fetch(`/api/search-suggestions?term=${encodeURIComponent(term)}`)
-            .then(res => res.json())
+            .then(res => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return res.json();
+            })
             .then(data => {
                 if (reqId !== latestRequestId) return;
                 if (inputEl.value.trim().length < 2) {
@@ -534,6 +574,7 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
             })
             .catch(err => {
                 console.error("Autocomplete fetch error:", err);
+                if (reqId !== latestRequestId) return;
                 hideMenu();
             });
     }
@@ -619,7 +660,7 @@ function initNativeAutocomplete() {
     if (gameInput) {
         const heroWrap = gameInput.closest(".search-wrap");
         if (heroWrap) {
-            attachAutocomplete(gameInput, heroWrap, { isSticky: false });
+            attachAutocomplete(gameInput, heroWrap, { isSticky: false, menuId: "game-input-listbox" });
         }
     }
 
@@ -627,7 +668,7 @@ function initNativeAutocomplete() {
     if (miniInput) {
         const miniWrap = miniInput.closest(".mini-search-wrap");
         if (miniWrap) {
-            attachAutocomplete(miniInput, miniWrap, { isSticky: true, minWidth: 240 });
+            attachAutocomplete(miniInput, miniWrap, { isSticky: true, minWidth: 240, menuId: "mini-search-listbox" });
         }
     }
 }
@@ -988,9 +1029,18 @@ $(document).ready(function() {
         }
 
         if (matchedIndex === 0) {
+            const emptyText = (i18nDict[currentLang] && i18nDict[currentLang]['empty-filter-msg'])
+                ? i18nDict[currentLang]['empty-filter-msg']
+                : 'Tidak ada game rekomendasi yang cocok dengan kombinasi filter ini.';
             if ($("#empty-filter-msg").length === 0) {
-                $(".rec-grid").after('<div id="empty-filter-msg" style="text-align: center; padding: 2rem; color: var(--text-2); background: var(--bg-elevated); border-radius: var(--r-md); border: 1px dashed var(--border-md); margin-top: 1rem;"><i class="fas fa-filter" style="font-size: 2rem; color: var(--text-3); margin-bottom: 0.5rem; display: block;"></i> Tidak ada game rekomendasi yang cocok dengan kombinasi filter ini.</div>');
+                $(".rec-grid").after(
+                    `<div id="empty-filter-msg" style="text-align: center; padding: 2rem; color: var(--text-2); background: var(--bg-elevated); border-radius: var(--r-md); border: 1px dashed var(--border-md); margin-top: 1rem;">` +
+                    `<i class="fas fa-filter" aria-hidden="true" style="font-size: 2rem; color: var(--text-3); margin-bottom: 0.5rem; display: block;"></i> ` +
+                    `<span data-i18n="empty-filter-msg">${escapeHtml(emptyText)}</span>` +
+                    `</div>`
+                );
             } else {
+                $("#empty-filter-msg").find('[data-i18n="empty-filter-msg"]').text(emptyText);
                 $("#empty-filter-msg").show();
             }
         } else {
@@ -1164,10 +1214,18 @@ $(document).ready(function() {
         if (!modalEl) return;
         modalEl.addEventListener('keydown', function(e) {
             if (e.key === 'Tab') {
-                const focusable = modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+                const focusable = Array.from(
+                    modalEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+                ).filter(el => el.offsetParent !== null);
                 if (!focusable.length) return;
                 const first = focusable[0];
                 const last = focusable[focusable.length - 1];
+
+                if (!modalEl.contains(document.activeElement)) {
+                    first.focus();
+                    e.preventDefault();
+                    return;
+                }
 
                 if (e.shiftKey) {
                     if (document.activeElement === first) {
@@ -1189,8 +1247,14 @@ $(document).ready(function() {
 
     // 8. TOGGLE ACCORDION BOBOT AI
     $(document).off("click", "#toggle-bobot").on("click", "#toggle-bobot", function() {
-        $("#content-bobot").slideToggle(300);
-        $(this).find(".toggle-icon").toggleClass("rotate");
+        const $btn = $(this);
+        const $panel = $("#content-bobot");
+        const willExpand = $btn.attr("aria-expanded") !== "true";
+        $btn.attr("aria-expanded", String(willExpand));
+        $panel.stop(true, true).slideToggle(300, function() {
+            $btn.attr("aria-expanded", String($panel.is(":visible")));
+        });
+        $btn.find(".toggle-icon").toggleClass("rotate", willExpand);
     });
 
     // LANGUAGE TOGGLE EVENT

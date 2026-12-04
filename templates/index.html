@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.18">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.19">
     <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.15"></script>
 
     {% if json_ld %}
@@ -64,23 +64,23 @@
         {% endif %}
     {% endmacro %}
 
-    <nav class="navbar d-flex align-items-center justify-content-between">
+    <nav class="navbar">
         <div class="logo">
-            <i class="fas fa-gamepad" style="color: var(--gold);"></i> Level<span>Find</span>
+            <i class="fas fa-gamepad" style="color: var(--gold);" aria-hidden="true"></i> Level<span>Find</span>
         </div>
         <form id="mini-search" action="/" method="GET" autocomplete="off" style="display: none;">
             <div class="mini-search-wrap">
                 <input type="text" name="q" placeholder="Cari game..." data-i18n-placeholder="mini-search-placeholder" required>
-                <button type="submit"><i class="fas fa-search"></i></button>
+                <button type="submit" aria-label="Cari game"><i class="fas fa-search" aria-hidden="true"></i></button>
             </div>
         </form>
-        <div class="nav-actions d-flex align-items-center gap-2">
-            <button id="theme-btn" class="theme-btn nav-btn btn btn-outline-warning rounded-circle d-flex align-items-center justify-content-center" title="Ganti Tema Mode" aria-label="Ganti Tema">
-                <i class="fas fa-sun i-sun"></i>
-                <i class="fas fa-moon i-moon"></i>
+        <div class="nav-actions">
+            <button id="theme-btn" type="button" class="theme-btn nav-btn" title="Ganti Tema Mode" aria-label="Ganti Tema">
+                <i class="fas fa-sun i-sun" aria-hidden="true"></i>
+                <i class="fas fa-moon i-moon" aria-hidden="true"></i>
             </button>
-            <button id="lang-btn" class="lang-toggle-btn btn btn-outline-warning rounded-pill px-3 d-flex align-items-center justify-content-center" title="Ganti Bahasa / Switch Language">
-                <i class="fas fa-globe me-1" style="font-size: 0.85rem;"></i> <span id="lang-label" class="lang-text">ID</span>
+            <button id="lang-btn" type="button" class="lang-toggle-btn" title="Ganti Bahasa / Switch Language">
+                <i class="fas fa-globe nav-lang-icon" aria-hidden="true"></i> <span id="lang-label" class="lang-text">ID</span>
             </button>
         </div>
     </nav>
@@ -109,7 +109,7 @@
                 </div>
             </form>
 
-            <div id="search-history" class="d-flex flex-wrap is-empty" style="margin-top: 1rem; align-items: center; gap: 8px; display: none;">
+            <div id="search-history" class="search-history-bar is-empty" style="margin-top: 1rem; display: none;">
                 <span data-i18n="history-label" style="font-size: 0.75rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 1px; flex-shrink: 0;">Terakhir Dicari:</span>
             </div>
 
@@ -125,7 +125,7 @@
                 {% if suggestions %}
                 <div style="margin-top: 1.2rem; width: 100%; border-top: 1px dashed var(--border-md); padding-top: 1.2rem;">
                     <p style="font-size: 0.82rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; font-weight: 600;" data-i18n="suggestion-title">Coba salah satu game populer berikut:</p>
-                    <div class="d-flex flex-wrap" style="justify-content: center; gap: 8px;">
+                    <div class="suggestion-chips-row">
                         {% for sug in suggestions %}
                         <a href="/?q={{ sug | urlencode }}" class="tag hist-chip" title="{{ sug }}" style="background: var(--bg-surface); cursor: pointer; transition: all 0.25s ease; border-color: var(--gold-dim); color: var(--gold); padding: 6px 14px; font-weight: 500; text-decoration: none; border-radius: var(--r-sm);">{{ sug }}</a>
                         {% endfor %}
@@ -198,13 +198,13 @@
             {% for row in recommendations %}
                 {% if loop.first %}
                 <div class="section-header">
-                    <div class="d-flex align-items-center gap-2">
+                    <div class="section-header-group">
                         <span class="section-title" data-i18n="analysis-result">Hasil Analisis</span>
-                        <button id="info-btn" class="info-badge-btn" title="Cara Kerja Sistem" aria-label="Cara Kerja Sistem">
-                            <i class="fas fa-info"></i>
+                        <button id="info-btn" type="button" class="info-badge-btn" title="Cara Kerja Sistem" aria-label="Cara Kerja Sistem">
+                            <i class="fas fa-info" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <div class="section-header-meta">
                         <span class="section-meta">Matched: {{ actual_title }}</span>
                         {% if corrected_from %}
                         <span class="badge-autocorrect" style="font-size: 0.76rem; background: rgba(234, 179, 8, 0.12); color: var(--gold); border: 1px solid rgba(234, 179, 8, 0.3); padding: 3px 10px; border-radius: 20px; font-weight: 500;">
@@ -232,8 +232,8 @@
                         </div>
                         {% set has_spotlight_main_desc = (row['short_description'] is string and row['short_description'] and row['short_description'] != 'nan') or (row['detailed_description'] is string and row['detailed_description'] and row['detailed_description'] != 'nan') %}
                         {% if has_spotlight_main_desc %}
-                        <div class="synopsis-lang-notice spotlight-main-synopsis-notice" style="display: none; margin-bottom: 8px; padding: 4px 8px; background: rgba(96, 165, 250, 0.08); border: 1px solid rgba(96, 165, 250, 0.25); border-radius: 4px; color: #60a5fa; font-size: 0.7rem; line-height: 1.35; font-family: var(--font-body);">
-                            <i class="fas fa-language" style="font-size: 0.75rem; margin-right: 4px; color: #60a5fa;"></i>
+                        <div class="synopsis-lang-notice spotlight-main-synopsis-notice">
+                            <i class="fas fa-language" aria-hidden="true"></i>
                             <span data-i18n="synopsis-lang-notice-text">Sinopsis ini ditampilkan dalam Bahasa Inggris karena developer game belum menyediakan terjemahan resmi Bahasa Indonesia di Steam.</span>
                         </div>
                         {% endif %}
@@ -262,12 +262,12 @@
                         </div>
 
                         <div style="background: var(--bg-elevated); padding: 1.2rem; border-radius: var(--r-md); border: 1px solid var(--border-md); margin-bottom: 1.5rem;">
-                            <div id="toggle-bobot" style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;">
-                                <p style="font-size: 0.75rem; font-weight: 500; margin: 0; color: var(--text-1); text-transform: uppercase; letter-spacing: 1px;" data-i18n="game-profile">
+                            <button id="toggle-bobot" type="button" class="accordion-toggle-btn" aria-expanded="false" aria-controls="content-bobot">
+                                <span class="accordion-toggle-label" data-i18n="game-profile">
                                     Profil &amp; Karakteristik Game
-                                </p>
-                                <i class="fas fa-chevron-down toggle-icon" style="color: var(--text-2); transition: transform 0.3s ease;"></i>
-                            </div>
+                                </span>
+                                <i class="fas fa-chevron-down toggle-icon" aria-hidden="true"></i>
+                            </button>
 
                             <div id="content-bobot" style="display: none; margin-top: 15px; border-top: 1px solid var(--border-md); padding-top: 15px;">
                                 <p style="font-size: 0.75rem; color: var(--text-2); margin-bottom: 10px; line-height: 1.5;" data-i18n="profile-sub">
@@ -279,8 +279,8 @@
                                     
                                     {% set has_spotlight_desc = (row['short_description'] is string and row['short_description'] and row['short_description'] != 'nan') or (row['detailed_description'] is string and row['detailed_description'] and row['detailed_description'] != 'nan') %}
                                     {% if has_spotlight_desc %}
-                                    <div class="synopsis-lang-notice spotlight-synopsis-notice" style="display: none; margin-bottom: 8px; padding: 4px 8px; background: rgba(96, 165, 250, 0.08); border: 1px solid rgba(96, 165, 250, 0.25); border-radius: 4px; color: #60a5fa; font-size: 0.7rem; line-height: 1.35; font-family: var(--font-body);">
-                                        <i class="fas fa-language" style="font-size: 0.75rem; margin-right: 4px; color: #60a5fa;"></i>
+                                    <div class="synopsis-lang-notice spotlight-synopsis-notice">
+                                        <i class="fas fa-language" aria-hidden="true"></i>
                                         <span data-i18n="synopsis-lang-notice-text">Sinopsis ini ditampilkan dalam Bahasa Inggris karena developer game belum menyediakan terjemahan resmi Bahasa Indonesia di Steam.</span>
                                     </div>
                                     {% endif %}
@@ -456,7 +456,7 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h3 id="ai-modal-title"><i class="fas fa-microchip" style="color: var(--gold);"></i> <span data-i18n="modal-title">Cara Kerja Sistem LevelFind</span></h3>
-                <button id="close-modal" class="modal-close" aria-label="Tutup"><i class="fas fa-times"></i></button>
+                <button id="close-modal" type="button" class="modal-close" aria-label="Tutup" data-i18n-aria-label="modal-close-label"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
                 <p data-i18n="modal-intro">Sistem ini merekomendasikan game berdasarkan kemiripan konten melalui 3 langkah sederhana:</p>
@@ -479,7 +479,7 @@
                 <div class="drag-handle"></div>
                 <img id="gmodal-img" src="" alt="" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.95;">
                 <div style="position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.1) 40%, var(--bg-card) 100%); pointer-events: none;"></div>
-                <button id="close-gmodal" class="modal-close" aria-label="Tutup" style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.65); color: #fff; border-radius: 50%; width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 5; font-size: 1rem; border: 1px solid rgba(255,255,255,0.15);"><i class="fas fa-times"></i></button>
+                <button id="close-gmodal" type="button" class="modal-close" aria-label="Tutup" data-i18n-aria-label="modal-close-label" style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.65); color: #fff; border-radius: 50%; width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 5; font-size: 1rem; border: 1px solid rgba(255,255,255,0.15);"><i class="fas fa-times" aria-hidden="true"></i></button>
                 <span id="gmodal-match" class="match-badge" style="top: 14px; left: 14px; font-size: 0.82rem; padding: 4px 10px;"></span>
             </div>
 
@@ -535,8 +535,8 @@
 
                     <div style="margin-bottom: 0.85rem;">
                         <strong class="gmodal-section-label" style="display: block; margin-bottom: 4px;" data-i18n="synopsis-label">Sinopsis / Deskripsi Game:</strong>
-                        <div class="synopsis-lang-notice gmodal-synopsis-notice" style="display: none; margin-bottom: 6px; padding: 4px 8px; background: rgba(96, 165, 250, 0.08); border: 1px solid rgba(96, 165, 250, 0.25); border-radius: 4px; color: #60a5fa; font-size: 0.7rem; line-height: 1.35; font-family: var(--font-body);">
-                            <i class="fas fa-language" style="font-size: 0.75rem; margin-right: 4px; color: #60a5fa;"></i>
+                        <div class="synopsis-lang-notice gmodal-synopsis-notice">
+                            <i class="fas fa-language" aria-hidden="true"></i>
                             <span data-i18n="synopsis-lang-notice-text">Sinopsis ini ditampilkan dalam Bahasa Inggris karena developer game belum menyediakan terjemahan resmi Bahasa Indonesia di Steam.</span>
                         </div>
                         <p id="gmodal-desc" style="font-size: 0.8rem; color: var(--text-2); line-height: 1.45; margin: 0; max-height: 90px; overflow-y: auto;"></p>
@@ -562,6 +562,6 @@
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.16"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.17"></script>
 </body>
 </html>

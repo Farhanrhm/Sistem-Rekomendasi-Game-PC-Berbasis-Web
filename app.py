@@ -289,6 +289,87 @@ def safe_int(value: Any, default: int = 0) -> int:
         return default
 
 
+VALID_TOP_N = frozenset({6, 12, 18, 24})
+
+
+def parse_valid_top_n(raw_value: Any, default: int = 12) -> int:
+    """Validate top_n against the allowed whitelist, falling back to default."""
+    if raw_value is None or isinstance(raw_value, (bool, float)):
+        return default
+    try:
+        parsed = int(raw_value)
+        return parsed if parsed in VALID_TOP_N else default
+    except (ValueError, TypeError):
+        return default
+
+
+def normalize_text_field(value: Any, default: str = "") -> str:
+    """Normalize optional metadata text so None/NaN/'nan' never leak into payloads."""
+    if value is None:
+        return default
+    if isinstance(value, float) and math.isnan(value):
+        return default
+    if pd is not None:
+        try:
+            if pd.isna(value):
+                return default
+        except (TypeError, ValueError):
+            pass
+    text = str(value).strip()
+    if not text or text.lower() in ('nan', 'none', 'null'):
+        return default
+    return text
+
+
+def parse_delimited_list(value: Any, sep: str = ';') -> List[str]:
+    """Parse a delimited metadata string into clean, deduplicated tokens preserving order."""
+    cleaned = normalize_text_field(value, "")
+    if not cleaned:
+        return []
+    seen_lower: set = set()
+    items: List[str] = []
+    for raw_part in cleaned.split(sep):
+        part = raw_part.strip()
+        if not part or part.lower() in ('nan', 'none', 'null'):
+            continue
+        key = part.lower()
+        if key not in seen_lower:
+            seen_lower.add(key)
+            items.append(part)
+    return items
+
+
+def normalize_delimited_field(value: Any, sep: str = ';') -> str:
+    """Normalize a delimited metadata field such as genres or tags."""
+    return sep.join(parse_delimited_list(value, sep=sep))
+
+
+def normalize_game_metadata(row: Any) -> Dict[str, Any]:
+    """Extract and normalize core game metadata from a Series or mapping without KeyError or 'nan'."""
+    getter = row.get if hasattr(row, 'get') else (lambda k, d=None: d)
+    appid = safe_int(getter('steam_appid', 0), 0)
+    pos_reviews = safe_float(getter('positive_reviews', 0), 0.0)
+    tot_reviews = safe_float(getter('total_reviews', 0), 0.0)
+    rating_score = safe_float(getter('rating_score', 0), 0.0)
+    if rating_score == 0 and tot_reviews > 0:
+        rating_score = round((pos_reviews / tot_reviews) * 100, 1)
+
+    return {
+        'steam_appid': appid,
+        'name': normalize_text_field(getter('name', ''), ''),
+        'price': safe_float(getter('price', 0.0), 0.0),
+        'genres': normalize_delimited_field(getter('genres', '')),
+        'tags': normalize_delimited_field(getter('tags', '')),
+        'header_image': sanitize_image_url(getter('header_image', ''), appid),
+        'short_description': normalize_text_field(getter('short_description', ''), ''),
+        'detailed_description': normalize_text_field(getter('detailed_description', ''), ''),
+        'rating_score': rating_score,
+        'rating': normalize_text_field(getter('rating', ''), 'Very Positive'),
+        'positive_reviews': pos_reviews,
+        'total_reviews': tot_reviews,
+    }
+
+
 def _rank_substring_matches(df_target: pd.DataFrame, term: str) -> pd.DataFrame:
     """Filter titles containing term and rank by prefix match then positive reviews."""
     name_lower = df_target['name'].fillna('').str.lower()
@@ -441,8 +522,61 @@ def ensure_models_loaded(base_dir: str = BASE_DIR) -> bool:
         return False
 
 
+_EDITION_CORE_TERMS = (
+    r"game\s+of\s+the\s+year|"
+    r"director['’]?s?\s+cut|"
+    r"definitive|"
+    r"remastered|"
+    r"remaster|"
+    r"complete|"
+    r"deluxe|"
+    r"ultimate|"
+    r"goty|"
+    r"edition|"
+    r"bundle|"
+    r"pack"
+)
+_EDITION_QUALIFIERS = (
+    r"(?:dlc|expansion|starter|season|soundtrack|ost|digital|gold|silver|platinum|"
+    r"special|anniversary|collector['’]?s?|enhanced|extended|legendary|royal|"
+    r"expanded|standard|hd|super|franchise|collection|trilogy|anthology)"
+)
+_TRAILING_BRACKETED_EDITION_RE = re.compile(
+    rf"[\s:\-–—/|+]*(?:\(|\[)\s*(?:(?:{_EDITION_QUALIFIERS}|{_EDITION_CORE_TERMS})[\s:\-–—/|+]*)+(?:\)|\])\s*$",
+    flags=re.IGNORECASE
+)
+_TRAILING_EDITION_SUFFIX_RE = re.compile(
+    rf"(?:[\s:\-–—/|+]+|\b)(?:{_EDITION_QUALIFIERS}[\s:\-–—/|+]+)*(?:{_EDITION_CORE_TERMS})\s*$",
+    flags=re.IGNORECASE
+)
+
+
+def normalize_title_for_dedup(title: str) -> str:
+    """Normalize a game title by stripping trailing edition, bundle, or pack suffixes.
+
+    Used before Levenshtein comparison so long edition variants (e.g., 'Definitive Edition',
+    'Game of the Year Edition', 'GOTY', 'Remastered', "Director's Cut", 'DLC Bundle') map
+    to the same base game title while preserving standalone titles.
+    """
+    cleaned = re.sub(r'[™®©]', '', normalize_text_field(title, '')).lower()
+    cleaned = re.sub(r'\s+', ' ', cleaned).strip()
+    if not cleaned:
+        return ""
+
+    base = cleaned
+    while True:
+        updated = _TRAILING_BRACKETED_EDITION_RE.sub('', base)
+        updated = _TRAILING_EDITION_SUFFIX_RE.sub('', updated)
+        updated = re.sub(r'[\s:\-–—/|+]+$', '', updated).strip()
+        if not updated or updated == base:
+            break
+        base = updated
+
+    return base if base else cleaned
+
+
 def calc_edit_distance_ratio(title1: str, title2: str) -> float:
-    """Calculate normalized Levenshtein edit distance ratio between two titles.
+    """Calculate normalized Levenshtein edit distance ratio between two edition-normalized titles.
 
     Used by the diversification filter to prune consecutive sequels and duplicate
     editions (e.g., 'Elden Ring' vs 'Elden Ring Deluxe Edition'). A ratio below 0.3
@@ -455,13 +589,77 @@ def calc_edit_distance_ratio(title1: str, title2: str) -> float:
     Returns:
         float: Normalized edit distance between 0.0 (identical) and 1.0 (completely distinct).
     """
-    t1 = str(title1).lower().strip()
-    t2 = str(title2).lower().strip()
+    t1 = normalize_title_for_dedup(title1)
+    t2 = normalize_title_for_dedup(title2)
     max_len = max(len(t1), len(t2))
     if max_len == 0:
         return 0.0
     dist = Levenshtein.distance(t1, t2)
     return dist / max_len
+
+
+def _find_exact_match_pos(
+    query_lower: str,
+    df_target: pd.DataFrame,
+    indices_map: Optional[pd.Series]
+) -> Optional[int]:
+    """Locate positional row index for an exact title match using prebuilt indices lookup.
+
+    Handles scalar labels and duplicate-title Series entries from indices.pkl, falling back
+    to DataFrame comparison only when indices_map is absent or out of sync with df_target.
+    """
+    if df_target is None or df_target.empty or not query_lower:
+        return None
+
+    if indices_map is not None:
+        if query_lower in indices_map.index:
+            matched = indices_map.loc[query_lower]
+            label = matched.iloc[0] if hasattr(matched, 'iloc') else matched
+            if label in df_target.index:
+                matched_name = normalize_text_field(df_target.loc[label, 'name'], '').lower()
+                if matched_name == query_lower:
+                    pos = df_target.index.get_loc(label)
+                    return int(pos[0]) if isinstance(pos, (list, tuple)) else int(pos)
+        elif len(indices_map) == len(df_target):
+            # indices_map covers the active dataset; skip O(N) exact scan on miss
+            return None
+
+    matches = df_target[df_target['name'].fillna('').str.lower() == query_lower]
+    if matches.empty:
+        return None
+    pos = df_target.index.get_loc(matches.index[0])
+    return int(pos[0]) if isinstance(pos, (list, tuple)) else int(pos)
+
+
+def _resolve_target_game_pos(
+    query_clean: str,
+    df_target: pd.DataFrame,
+    indices_map: Optional[pd.Series]
+) -> Tuple[Optional[int], Optional[str], List[str]]:
+    """Resolve query text to a positional DataFrame index with substring and fuzzy fallbacks."""
+    target_pos = _find_exact_match_pos(query_clean, df_target, indices_map)
+    if target_pos is not None:
+        return target_pos, None, []
+
+    sub_matches = _rank_substring_matches(df_target, query_clean)
+    if not sub_matches.empty:
+        return int(df_target.index.get_loc(sub_matches.index[0])), None, []
+
+    closest_candidates = fuzzy_find_closest_titles(query_clean, df_target, limit=5)
+    if closest_candidates:
+        best_match = closest_candidates[0]
+        dist = Levenshtein.distance(query_clean, best_match.lower())
+        if dist <= (2 if len(query_clean) >= 5 else 1):
+            corrected_pos = _find_exact_match_pos(best_match.lower(), df_target, indices_map)
+            if corrected_pos is None:
+                corrected_sub = _rank_substring_matches(df_target, best_match.lower())
+                if not corrected_sub.empty:
+                    corrected_pos = int(df_target.index.get_loc(corrected_sub.index[0]))
+            if corrected_pos is not None:
+                return corrected_pos, query_clean, []
+        return None, None, closest_candidates
+
+    return None, None, []
 
 
 def fuzzy_find_closest_titles(
@@ -570,62 +768,42 @@ def generate_dynamic_xai_text(
     )
 
 
-def extract_tfidf_xai_explanation(
-    target_pos: int,
-    cand_pos: int,
-    target_row: pd.Series,
-    cand_row: pd.Series
-) -> Dict[str, Any]:
-    """Extract granular feature-level XAI rationale via TF-IDF dot-product element multiplication.
+def _compute_shared_feature_contributions(
+    prod: Any,
+    vocab: Dict[str, int],
+    common_genres: List[str],
+    common_tags: List[str]
+) -> List[Dict[str, Any]]:
+    """Compute non-double-counted TF-IDF contributions and relative percentages for shared labels.
 
-    Decomposes the Cosine Similarity score into feature-specific weight contributions
-    across shared genres and tags, returning structured weights and narrative templates.
-
-    Args:
-        target_pos (int): Positional integer index of the query game in the TF-IDF matrix.
-        cand_pos (int): Positional integer index of the recommended game in the TF-IDF matrix.
-        target_row (pd.Series): DataFrame row of the query game.
-        cand_row (pd.Series): DataFrame row of the recommended candidate game.
-
-    Returns:
-        Dict[str, Any]: Dictionary containing top matching features, scores, percentages,
-            and bilingual narrative explanations (ID & EN).
+    When a token appears across multiple shared genre/tag labels (e.g. 'action' in Genre 'Action'
+    and Tag 'Action RPG'), its TF-IDF dot-product weight is split evenly across those labels so
+    total attributed score never exceeds the unique shared tokens' actual TF-IDF product mass.
     """
-    if tfidf_matrix is None or tfidf_vectorizer is None:
-        return {
-            "top_matching_genres": [],
-            "top_matching_tags": [],
-            "top_features": {"genres": [], "tags": []},
-            "other_features": {"genres": [], "tags": []},
-            "xai_text_id": "Game ini direkomendasikan berdasarkan tingkat kemiripan fitur utama.",
-            "xai_text_en": "This game is recommended based on overall key feature similarity.",
-            "dynamic_text": "Game ini direkomendasikan berdasarkan tingkat kemiripan fitur utama."
-        }
+    labeled_tokens: List[Tuple[str, str, List[str]]] = []
+    for category, labels in (('genres', common_genres), ('tags', common_tags)):
+        for label in labels:
+            unique_tokens = sorted({
+                tok for tok in re.findall(r'\w+', label.lower()) if tok in vocab
+            })
+            labeled_tokens.append((category, label, unique_tokens))
 
-    query_vec = tfidf_matrix[target_pos]
-    cand_vec = tfidf_matrix[cand_pos]
-
-    prod = query_vec.multiply(cand_vec)
-    vocab = tfidf_vectorizer.vocabulary_
-
-    q_genres = [g.strip() for g in str(target_row.get('genres', '')).split(';') if g.strip()]
-    c_genres = [g.strip() for g in str(cand_row.get('genres', '')).split(';') if g.strip()]
-    common_genres = [g for g in c_genres if g in q_genres]
-
-    q_tags = [t.strip() for t in str(target_row.get('tags', '')).split(';') if t.strip()]
-    c_tags = [t.strip() for t in str(cand_row.get('tags', '')).split(';') if t.strip()]
-    common_tags = [t for t in c_tags if t in q_tags]
+    token_label_counts: Dict[str, int] = {}
+    for _, _, tokens in labeled_tokens:
+        for tok in tokens:
+            token_label_counts[tok] = token_label_counts.get(tok, 0) + 1
 
     all_contributions: List[Dict[str, Any]] = []
-    for g in common_genres:
-        tokens = re.findall(r'\w+', g.lower())
-        score = sum(prod[0, vocab[t]] for t in tokens if t in vocab)
-        all_contributions.append({'category': 'genres', 'name': g, 'score': score})
-
-    for t_item in common_tags:
-        tokens = re.findall(r'\w+', t_item.lower())
-        score = sum(prod[0, vocab[t]] for t in tokens if t in vocab)
-        all_contributions.append({'category': 'tags', 'name': t_item, 'score': score})
+    for category, name, tokens in labeled_tokens:
+        score = sum(
+            float(prod[0, vocab[tok]]) / token_label_counts[tok]
+            for tok in tokens
+        )
+        all_contributions.append({
+            'category': category,
+            'name': name,
+            'score': score,
+        })
 
     all_contributions.sort(key=lambda x: x['score'], reverse=True)
 
@@ -637,6 +815,79 @@ def extract_tfidf_xai_explanation(
         for item in all_contributions:
             item['pct'] = 0
 
+    return all_contributions
+
+
+def _build_xai_narrative(
+    cand_name: str,
+    top_items: List[Dict[str, Any]]
+) -> Tuple[str, str]:
+    """Build deterministic bilingual XAI explanations clarifying relative genre/tag contributions."""
+    variant_idx = zlib.crc32(cand_name.encode('utf-8')) % 4
+    top_genres_str = ", ".join(item['name'] for item in top_items if item['category'] == 'genres')
+    top_tags_str = ", ".join(item['name'] for item in top_items if item['category'] == 'tags')
+
+    if top_genres_str and top_tags_str:
+        templates_id = [
+            f"Game ini direkomendasikan karena berbagi Genre {top_genres_str} serta Tag {top_tags_str} dengan game pilihan Anda; persentase menunjukkan kontribusi relatif dari fitur genre & tag bersama (bukan total keseluruhan cosine similarity).",
+            f"Kemiripan pada Genre {top_genres_str} dan Tag {top_tags_str} menjadi pendorong utama rekomendasi ini; persentase fitur menggambarkan kontribusi relatif dari fitur genre & tag bersama, bukan total keseluruhan cosine similarity.",
+            f"Genre {top_genres_str} dan Tag {top_tags_str} pada game ini selaras dengan preferensi game Anda; angka persentase menyatakan kontribusi relatif dari fitur genre & tag bersama (terpisah dari total skor cosine similarity).",
+            f"Kecocokan kuat terdeteksi pada Genre {top_genres_str} dan Tag {top_tags_str}; persentase pada tiap label mencerminkan kontribusi relatif dari fitur genre & tag bersama, bukan keseluruhan nilai cosine similarity."
+        ]
+        templates_en = [
+            f"This game is recommended because it shares the {top_genres_str} Genre and {top_tags_str} Tags with your selected game; feature percentages show the relative contribution of shared genre & tag features (not total cosine similarity).",
+            f"Similarity in the {top_genres_str} Genre and {top_tags_str} Tags drives this recommendation; listed percentages reflect the relative contribution among shared genre & tag features rather than overall cosine similarity.",
+            f"The {top_genres_str} Genre and {top_tags_str} Tags align directly with your reference game; feature percentages indicate the relative contribution of shared genre & tag features (separate from total cosine similarity).",
+            f"Strong shared elements were found in the {top_genres_str} Genre and {top_tags_str} Tags; badge percentages represent the relative contribution of shared genre & tag features, not overall cosine similarity."
+        ]
+    elif top_genres_str:
+        templates_id = [
+            f"Game ini direkomendasikan karena memiliki kesamaan Genre {top_genres_str} dengan game pilihan Anda; persentase menunjukkan kontribusi relatif dari fitur genre & tag bersama (bukan total keseluruhan cosine similarity).",
+            f"Kesamaan pada Genre {top_genres_str} menjadi faktor utama rekomendasi game ini; angka persentase mencerminkan kontribusi relatif dari fitur genre & tag bersama, bukan total skor cosine similarity.",
+            f"Unsur Genre {top_genres_str} pada game ini selaras dengan karakteristik game yang Anda cari; persentase fitur menunjukkan kontribusi relatif dari fitur genre & tag bersama (terpisah dari total cosine similarity).",
+            f"Sistem menemukan kecocokan kuat pada Genre {top_genres_str} dibanding game utama; persentase pada label menyatakan kontribusi relatif dari fitur genre & tag bersama, bukan total keseluruhan cosine similarity."
+        ]
+        templates_en = [
+            f"This game is recommended because it shares the {top_genres_str} Genre with your selected game; feature percentages show the relative contribution of shared genre & tag features (not total cosine similarity).",
+            f"Shared characteristics in the {top_genres_str} Genre are the main factor behind this recommendation; listed percentages reflect the relative contribution of shared genre & tag features rather than total cosine similarity.",
+            f"The {top_genres_str} Genre elements closely match your selected game; feature percentages represent the relative contribution among shared genre & tag features (separate from overall cosine similarity).",
+            f"Our system identified strong genre alignment around {top_genres_str}; percentages indicate the relative contribution of shared genre & tag features, not total cosine similarity."
+        ]
+    elif top_tags_str:
+        templates_id = [
+            f"Game ini direkomendasikan karena memiliki kesamaan Tag {top_tags_str} dengan game pilihan Anda; persentase menunjukkan kontribusi relatif dari fitur genre & tag bersama (bukan total keseluruhan cosine similarity).",
+            f"Kesamaan pada Tag {top_tags_str} menjadi penentu utama rekomendasi game ini; angka persentase mencerminkan kontribusi relatif dari fitur genre & tag bersama, bukan total skor cosine similarity.",
+            f"Pengelompokan Tag {top_tags_str} pada game ini sangat sejalan dengan game pilihan Anda; persentase fitur menunjukkan kontribusi relatif dari fitur genre & tag bersama (terpisah dari total cosine similarity).",
+            f"Sistem mendeteksi keterikatan tema yang kuat pada Tag {top_tags_str}; persentase pada label menyatakan kontribusi relatif dari fitur genre & tag bersama, bukan total keseluruhan cosine similarity."
+        ]
+        templates_en = [
+            f"This game is recommended because it shares the {top_tags_str} Tags with your selected game; feature percentages show the relative contribution of shared genre & tag features (not total cosine similarity).",
+            f"Key matching elements in {top_tags_str} Tags drive this recommendation; listed percentages reflect the relative contribution of shared genre & tag features rather than total cosine similarity.",
+            f"The {top_tags_str} Tags align strongly with your reference game; feature percentages represent the relative contribution among shared genre & tag features (separate from overall cosine similarity).",
+            f"Our system detected solid thematic alignment around {top_tags_str} Tags; percentages indicate the relative contribution of shared genre & tag features, not total cosine similarity."
+        ]
+    else:
+        templates_id = [
+            "Game ini direkomendasikan berdasarkan kemiripan teks deskripsi & fitur konten keseluruhan (tidak ada label genre atau tag identik yang dibagi bersama).",
+            "Kemiripan karakteristik umum pada deskripsi konten menjadi dasar rekomendasi ini karena tidak ada fitur genre atau tag yang identik.",
+            "Sistem mencocokkan profil keseluruhan deskripsi game ini dengan game referensi Anda meskipun tidak memiliki label genre atau tag bersama.",
+            "Rekomendasi ini didasarkan pada kesamaan narasi dan mekanisme pada teks konten keseluruhan tanpa irisan langsung pada label genre atau tag."
+        ]
+        templates_en = [
+            "This game is recommended based on overall content and description similarity (no identical shared genre or tag labels were found).",
+            "Overall text and feature similarity drives this recommendation as there are no overlapping genre or tag labels.",
+            "The system matched the general description profile with your reference game despite having no shared genre or tag labels.",
+            "This recommendation is derived from shared narrative and gameplay text features without direct genre or tag label overlap."
+        ]
+
+    return templates_id[variant_idx], templates_en[variant_idx]
+
+
+def _format_xai_payload(
+    all_contributions: List[Dict[str, Any]],
+    cand_name: str
+) -> Dict[str, Any]:
+    """Format contribution records into the canonical XAI payload structure."""
     top_items = all_contributions[:3]
     other_items = all_contributions[3:]
 
@@ -645,7 +896,7 @@ def extract_tfidf_xai_explanation(
         top_features[item['category']].append({
             "name": item['name'],
             "score": round(float(item['score']), 4),
-            "pct": item['pct']
+            "pct": item['pct'],
         })
 
     other_features: Dict[str, List[Dict[str, Any]]] = {"genres": [], "tags": []}
@@ -653,71 +904,10 @@ def extract_tfidf_xai_explanation(
         other_features[item['category']].append({
             "name": item['name'],
             "score": round(float(item['score']), 4),
-            "pct": item['pct']
+            "pct": item['pct'],
         })
 
-    cand_name = str(cand_row.get('name', ''))
-    variant_idx = zlib.crc32(cand_name.encode('utf-8')) % 4
-
-    top_genres_str = ", ".join([item['name'] for item in top_items if item['category'] == 'genres'])
-    top_tags_str = ", ".join([item['name'] for item in top_items if item['category'] == 'tags'])
-
-    if top_genres_str and top_tags_str:
-        templates_id = [
-            f"Game ini direkomendasikan karena memiliki Genre {top_genres_str} serta Tag {top_tags_str} yang sama dengan game yang Anda pilih.",
-            f"Kemiripan pada Genre {top_genres_str} serta Tag {top_tags_str} menjadi alasan utama game ini muncul sebagai rekomendasi.",
-            f"Genre {top_genres_str} dan Tag {top_tags_str} pada game ini sejalan dengan preferensi dari game yang Anda cari.",
-            f"Kami melihat kecocokan kuat di sisi Genre {top_genres_str} dan Tag {top_tags_str}, sehingga game ini masuk daftar rekomendasi Anda."
-        ]
-        templates_en = [
-            f"This game is recommended because it shares the {top_genres_str} Genre and {top_tags_str} Tags with your selected game.",
-            f"The similarity in {top_genres_str} Genre and {top_tags_str} Tags is the main reason this game appears as a recommendation.",
-            f"The {top_genres_str} Genre and {top_tags_str} Tags in this title align directly with your search preference.",
-            f"We found strong matching elements in {top_genres_str} Genre and {top_tags_str} Tags, placing this game on your recommendation list."
-        ]
-    elif top_genres_str:
-        templates_id = [
-            f"Game ini direkomendasikan karena memiliki kesamaan Genre {top_genres_str} dengan game pilihan Anda.",
-            f"Kesamaan pada Genre {top_genres_str} menjadi faktor utama rekomendasi game ini.",
-            f"Unsur Genre {top_genres_str} pada game ini sangat mirip dengan karakteristik game yang Anda cari.",
-            f"Sistem menemukan kecocokan genre yang kuat pada {top_genres_str} dibanding game utama."
-        ]
-        templates_en = [
-            f"This game is recommended because it shares the {top_genres_str} Genre with your selected game.",
-            f"Shared characteristics in the {top_genres_str} Genre are the key factor behind this recommendation.",
-            f"The {top_genres_str} Genre elements in this title closely match your selected game.",
-            f"Our system identified a strong genre alignment around {top_genres_str}."
-        ]
-    elif top_tags_str:
-        templates_id = [
-            f"Game ini direkomendasikan karena memiliki kesamaan Tag {top_tags_str} dengan game pilihan Anda.",
-            f"Kesamaan pada Tag {top_tags_str} menjadi penentu utama rekomendasi game ini.",
-            f"Pengelompokan Tag {top_tags_str} pada game ini sangat sejalan dengan game pilihan Anda.",
-            f"Sistem mendeteksi keterikatan tema yang kuat pada Tag {top_tags_str}."
-        ]
-        templates_en = [
-            f"This game is recommended because it shares the {top_tags_str} Tags with your selected game.",
-            f"Key matching elements in {top_tags_str} Tags are the main reason for this recommendation.",
-            f"The {top_tags_str} Tags of this title align strongly with your reference game.",
-            f"Our system detected a solid thematic match around the {top_tags_str} Tags."
-        ]
-    else:
-        templates_id = [
-            "Game ini direkomendasikan berdasarkan tingkat kemiripan fitur utama.",
-            "Kemiripan karakteristik umum menjadi dasar rekomendasi game ini.",
-            "Sistem mencocokkan profil keseluruhan game ini dengan preferensi pencarian Anda.",
-            "Rekomendasi ini didasarkan pada kesamaan atribut cerita dan mekanisme permainan."
-        ]
-        templates_en = [
-            "This game is recommended based on overall key feature similarity.",
-            "Overall characteristic similarity serves as the foundation for this recommendation.",
-            "The system matched the general profile of this game with your search preference.",
-            "This recommendation is derived from shared narrative and gameplay mechanics."
-        ]
-
-    xai_text_id = templates_id[variant_idx]
-    xai_text_en = templates_en[variant_idx]
-
+    xai_text_id, xai_text_en = _build_xai_narrative(cand_name, top_items)
     return {
         "top_matching_genres": [g['name'] for g in all_contributions if g['category'] == 'genres'][:3],
         "top_matching_tags": [t['name'] for t in all_contributions if t['category'] == 'tags'][:5],
@@ -725,8 +915,52 @@ def extract_tfidf_xai_explanation(
         "other_features": other_features,
         "xai_text_id": xai_text_id,
         "xai_text_en": xai_text_en,
-        "dynamic_text": xai_text_id
+        "dynamic_text": xai_text_id,
     }
+
+
+def extract_tfidf_xai_explanation(
+    target_pos: int,
+    cand_pos: int,
+    target_row: pd.Series,
+    cand_row: pd.Series
+) -> Dict[str, Any]:
+    """Extract granular feature-level XAI rationale via TF-IDF dot-product element multiplication.
+
+    Decomposes shared genre & tag TF-IDF token contributions without double-counting tokens
+    across overlapping labels, returning relative contributions and bilingual explanations.
+
+    Args:
+        target_pos (int): Positional integer index of the query game in the TF-IDF matrix.
+        cand_pos (int): Positional integer index of the recommended game in the TF-IDF matrix.
+        target_row (pd.Series): DataFrame row of the query game.
+        cand_row (pd.Series): DataFrame row of the recommended candidate game.
+
+    Returns:
+        Dict[str, Any]: Dictionary containing top matching features, scores, percentages,
+            and bilingual narrative explanations (ID & EN).
+    """
+    cand_name = normalize_text_field(cand_row.get('name', '') if hasattr(cand_row, 'get') else '', '')
+    if tfidf_matrix is None or tfidf_vectorizer is None:
+        return _format_xai_payload([], cand_name)
+
+    q_genres = parse_delimited_list(target_row.get('genres', '') if hasattr(target_row, 'get') else '')
+    c_genres = parse_delimited_list(cand_row.get('genres', '') if hasattr(cand_row, 'get') else '')
+    q_genres_lower = {g.lower() for g in q_genres}
+    common_genres = [g for g in c_genres if g.lower() in q_genres_lower]
+
+    q_tags = parse_delimited_list(target_row.get('tags', '') if hasattr(target_row, 'get') else '')
+    c_tags = parse_delimited_list(cand_row.get('tags', '') if hasattr(cand_row, 'get') else '')
+    q_tags_lower = {t.lower() for t in q_tags}
+    common_tags = [t for t in c_tags if t.lower() in q_tags_lower]
+
+    if not common_genres and not common_tags:
+        return _format_xai_payload([], cand_name)
+
+    prod = tfidf_matrix[target_pos].multiply(tfidf_matrix[cand_pos])
+    vocab = tfidf_vectorizer.vocabulary_
+    all_contributions = _compute_shared_feature_contributions(prod, vocab, common_genres, common_tags)
+    return _format_xai_payload(all_contributions, cand_name)
 
 
 def get_corpus_word_count(row: pd.Series) -> int:
@@ -738,13 +972,12 @@ def get_corpus_word_count(row: pd.Series) -> int:
     Returns:
         int: Number of discrete words across descriptions, genres, and tags.
     """
-    desc = str(row.get('short_description', '')).strip()
-    if not desc or desc == 'nan':
-        desc = str(row.get('detailed_description', '')).strip()
-    if desc == 'nan':
-        desc = ""
-    genres = str(row.get('genres', '')).replace(';', ' ') if str(row.get('genres', '')).strip() != 'nan' else ""
-    tags = str(row.get('tags', '')).replace(';', ' ') if str(row.get('tags', '')).strip() != 'nan' else ""
+    getter = row.get if hasattr(row, 'get') else (lambda k, d='': d)
+    desc = normalize_text_field(getter('short_description', ''), '')
+    if not desc:
+        desc = normalize_text_field(getter('detailed_description', ''), '')
+    genres = normalize_delimited_field(getter('genres', '')).replace(';', ' ')
+    tags = normalize_delimited_field(getter('tags', '')).replace(';', ' ')
     text = f"{desc} {genres} {tags}".strip()
     return len([w for w in text.split() if w])
 
@@ -758,11 +991,142 @@ def check_is_sparse_corpus(row: pd.Series) -> bool:
     Returns:
         bool: True if descriptions are missing or total token count is under 15.
     """
-    empty_s = str(row.get('short_description', '')).strip() in ['', 'nan']
-    empty_d = str(row.get('detailed_description', '')).strip() in ['', 'nan']
-    both_empty = empty_s and empty_d
-    word_cnt = get_corpus_word_count(row)
-    return bool(both_empty or word_cnt < 15)
+    getter = row.get if hasattr(row, 'get') else (lambda k, d='': d)
+    both_empty = (
+        not normalize_text_field(getter('short_description', ''), '')
+        and not normalize_text_field(getter('detailed_description', ''), '')
+    )
+    return bool(both_empty or get_corpus_word_count(row) < 15)
+
+
+def _rank_recommendation_candidates(
+    target_pos: int,
+    df_target: pd.DataFrame,
+    matrix: csr_matrix,
+    max_candidates: int = 100
+) -> Tuple[List[Dict[str, Any]], float, float, float]:
+    """Compute raw cosine scores, apply sparse soft penalty, and rank with 3-decimal tie-breaker."""
+    t_cos_start = time.time()
+    query_vec = matrix[target_pos]
+    sim_scores = linear_kernel(query_vec, matrix).flatten()
+    t_cosine_dur = time.time() - t_cos_start
+
+    is_sparse_arr = (
+        df_target['is_sparse_corpus'].fillna(False).astype(bool).values
+        if 'is_sparse_corpus' in df_target.columns
+        else np.zeros(len(df_target), dtype=bool)
+    )
+    pos_rev_arr = (
+        pd.to_numeric(df_target['positive_reviews'], errors='coerce').fillna(0.0).values
+        if 'positive_reviews' in df_target.columns
+        else np.zeros(len(df_target), dtype=float)
+    )
+
+    t_sparse_start = time.time()
+    penalty_factors = np.where(is_sparse_arr, 0.90, 1.00)
+    final_ranking_scores = sim_scores * penalty_factors
+    t_sparse_dur = time.time() - t_sparse_start
+
+    final_ranking_scores[target_pos] = -1.0
+
+    # Round primary sort key to 3 decimals so positive_reviews breaks near-ties (< 0.001)
+    # while preserving exact raw cosine scores for display and XAI computation.
+    t_sort_start = time.time()
+    primary_rank_key = np.round(final_ranking_scores, 3)
+    sorted_indices = np.lexsort((pos_rev_arr, primary_rank_key))[::-1]
+    t_sort_dur = time.time() - t_sort_start
+
+    candidates: List[Dict[str, Any]] = []
+    for idx in sorted_indices[:max_candidates]:
+        idx_int = int(idx)
+        if idx_int == target_pos or final_ranking_scores[idx_int] < 0:
+            break
+        candidates.append({
+            'index': idx_int,
+            'sim_score': float(sim_scores[idx_int]),
+            'final_score': float(final_ranking_scores[idx_int]),
+            'is_sparse_corpus': bool(is_sparse_arr[idx_int]),
+            'positive_reviews': float(pos_rev_arr[idx_int]),
+        })
+
+    return candidates, t_cosine_dur, t_sparse_dur, t_sort_dur
+
+
+def _is_duplicate_or_variant(
+    cand_name: str,
+    accepted_titles: List[str],
+    threshold: float = 0.3
+) -> bool:
+    """Return True if cand_name is a close sequel or edition variant of any accepted title."""
+    return any(
+        calc_edit_distance_ratio(cand_name, acc_title) < threshold
+        for acc_title in accepted_titles
+    )
+
+
+def _build_recommendation_item(
+    cand: Dict[str, Any],
+    cand_row: Any,
+    xai_explanation: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Build normalized recommendation dictionary preserving API and Jinja2 template keys."""
+    meta = normalize_game_metadata(cand_row)
+    sim_score_raw = safe_float(cand.get('sim_score', 0.0), 0.0)
+    sim_percentage = round(sim_score_raw * 100, 1)
+    sim_score_val = round(sim_score_raw, 2)
+
+    return {
+        'game_title': meta['name'],
+        'steam_appid': meta['steam_appid'],
+        'name': meta['name'],
+        'price': meta['price'],
+        'genres': meta['genres'],
+        'tags': meta['tags'],
+        'header_image': meta['header_image'],
+        'short_description': meta['short_description'],
+        'detailed_description': meta['detailed_description'],
+        'rating_score': meta['rating_score'],
+        'rating': meta['rating'],
+        'positive_reviews': meta['positive_reviews'],
+        'total_reviews': meta['total_reviews'],
+        'similarity_score': sim_score_val,
+        'similarity_percentage': sim_percentage,
+        'similarity_pct': safe_int(round(sim_percentage), 0),
+        'cosine_score': f"{sim_score_val:.2f}",
+        'is_sparse_corpus': bool(cand.get('is_sparse_corpus', False)),
+        'top_features': xai_explanation['top_features'],
+        'other_features': xai_explanation['other_features'],
+        'xai_text_id': xai_explanation['xai_text_id'],
+        'xai_text_en': xai_explanation['xai_text_en'],
+        'xai_explanation': xai_explanation,
+        'explanation_en': xai_explanation['xai_text_en'],
+    }
+
+
+def _build_target_game_payload(target_row: Any) -> Dict[str, Any]:
+    """Build normalized target game dictionary preserving API and Jinja2 template keys."""
+    meta = normalize_game_metadata(target_row)
+    return {
+        **meta,
+        'similarity_score': 100.0,
+        'is_sparse_corpus': check_is_sparse_corpus(target_row),
+        'explanation': "Game target pencarian utama.",
+    }
+
+
+def _apply_tight_cluster_flags(recommendations: List[Dict[str, Any]]) -> None:
+    """Flag recommendations belonging to a tight top-similarity cluster (<= 1.5 pp spread)."""
+    if not recommendations:
+        return
+    max_sim_pct = max(r['similarity_percentage'] for r in recommendations)
+    tight_count = sum(
+        1 for r in recommendations if (max_sim_pct - r['similarity_percentage']) <= 1.5
+    )
+    is_tight_group = tight_count >= 3
+    for r in recommendations:
+        r['is_tight_cluster'] = bool(
+            is_tight_group and (max_sim_pct - r['similarity_percentage']) <= 1.5
+        )
 
 
 @lru_cache(maxsize=256)
@@ -783,94 +1147,38 @@ def _cached_get_recommendations(
     """
     t0 = time.time()
 
-    matches = df[df['name'].fillna('').str.lower() == query_clean]
-    if matches.empty:
-        matches = _rank_substring_matches(df, query_clean)
-
-    corrected_from = None
-    fuzzy_suggestions: List[str] = []
-
-    if matches.empty:
-        closest_candidates = fuzzy_find_closest_titles(query_clean, df, limit=5)
-        if closest_candidates:
-            best_match = closest_candidates[0]
-            dist = Levenshtein.distance(query_clean, best_match.lower())
-
-            if dist <= (2 if len(query_clean) >= 5 else 1):
-                corrected_from = query_clean
-                matches = df[df['name'].fillna('').str.lower() == best_match.lower()]
-                if matches.empty:
-                    matches = _rank_substring_matches(df, best_match.lower())
-            else:
-                fuzzy_suggestions = closest_candidates
-
-    if matches.empty:
+    target_pos, corrected_from, fuzzy_suggestions = _resolve_target_game_pos(
+        query_clean, df, indices
+    )
+    if target_pos is None:
         return {
             'error_type': 'not_found',
             'fuzzy_suggestions': fuzzy_suggestions
         }, f"Game '{query_clean}' tidak ditemukan dalam sistem kami."
 
-    # Positional integer index required for CSR matrix row slicing
-    target_pos = df.index.get_loc(matches.index[0])
     target_row = df.iloc[target_pos]
-    game_target_name = target_row['name']
-    t_match = time.time()
+    game_target_name = normalize_text_field(target_row.get('name', ''), '')
+    t_match_dur = time.time() - t0
 
-    query_vec = tfidf_matrix[target_pos]
-    sim_scores = linear_kernel(query_vec, tfidf_matrix).flatten()
-    t_cosine = time.time()
-
-    is_sparse_arr = df['is_sparse_corpus'].values if 'is_sparse_corpus' in df.columns else np.zeros(len(df), dtype=bool)
-    pos_rev_arr = df['positive_reviews'].values if 'positive_reviews' in df.columns else np.zeros(len(df), dtype=float)
-
-    t_sparse_start = time.time()
-    penalty_factors = np.where(is_sparse_arr, 0.90, 1.00)
-    final_ranking_scores = sim_scores * penalty_factors
-    t_sparse_sum = time.time() - t_sparse_start
-
-    final_ranking_scores[target_pos] = -1.0
-
-    t_sort_start = time.time()
-    sorted_indices = np.lexsort((pos_rev_arr, final_ranking_scores))[::-1]
-    t_sort = time.time()
-
-    candidates: List[Dict[str, Any]] = []
-    for idx in sorted_indices[:100]:
-        if final_ranking_scores[idx] < 0:
-            break
-        candidates.append({
-            'index': int(idx),
-            'sim_score': float(sim_scores[idx]),
-            'final_score': float(final_ranking_scores[idx]),
-            'is_sparse_corpus': bool(is_sparse_arr[idx]),
-            'positive_reviews': float(pos_rev_arr[idx])
-        })
+    candidates, t_cosine_dur, t_sparse_dur, t_sort_dur = _rank_recommendation_candidates(
+        target_pos, df, tfidf_matrix, max_candidates=100
+    )
 
     accepted_recommendations: List[Dict[str, Any]] = []
     accepted_titles: List[str] = [game_target_name]
-
     t_xai_sum = 0.0
     t_lev_sum = 0.0
 
     for cand in candidates:
         cand_row = df.iloc[cand['index']]
-        cand_name = cand_row['name']
+        cand_name = normalize_text_field(cand_row.get('name', ''), '')
 
         t_lev_start = time.time()
-        is_duplicate_sequel = False
-        for acc_title in accepted_titles:
-            edit_ratio = calc_edit_distance_ratio(cand_name, acc_title)
-            if edit_ratio < 0.3:
-                is_duplicate_sequel = True
-                break
+        is_duplicate = _is_duplicate_or_variant(cand_name, accepted_titles)
         t_lev_sum += (time.time() - t_lev_start)
 
-        if not is_duplicate_sequel:
+        if not is_duplicate:
             accepted_titles.append(cand_name)
-
-            sim_score_raw = safe_float(cand['sim_score'], 0.0)
-            sim_percentage = round(sim_score_raw * 100, 1)
-            sim_score_val = round(sim_score_raw, 2)
 
             t_xai_start = time.time()
             xai_explanation = extract_tfidf_xai_explanation(
@@ -878,86 +1186,24 @@ def _cached_get_recommendations(
             )
             t_xai_sum += (time.time() - t_xai_start)
 
-            cand_pos = safe_float(cand_row.get('positive_reviews', 0), 0.0)
-            cand_tot = safe_float(cand_row.get('total_reviews', 0), 0.0)
-            cand_rating_score = safe_float(cand_row.get('rating_score', 0), 0.0)
-            if cand_rating_score == 0 and cand_tot > 0:
-                cand_rating_score = round((cand_pos / cand_tot) * 100, 1)
-
-            cand_appid = safe_int(cand_row.get('steam_appid', 0), 0)
-            rec_item = {
-                'game_title': str(cand_name),
-                'steam_appid': cand_appid,
-                'name': str(cand_name),
-                'price': safe_float(cand_row.get('price', 0.0), 0.0),
-                'genres': str(cand_row['genres']),
-                'tags': str(cand_row['tags']),
-                'header_image': sanitize_image_url(cand_row.get('header_image', ''), cand_appid),
-                'short_description': str(cand_row['short_description']),
-                'detailed_description': str(cand_row['detailed_description']),
-                'rating_score': cand_rating_score,
-                'rating': str(cand_row.get('rating', 'Very Positive')),
-                'positive_reviews': cand_pos,
-                'total_reviews': cand_tot,
-                'similarity_score': sim_score_val,
-                'similarity_percentage': sim_percentage,
-                'similarity_pct': safe_int(round(sim_percentage), 0),
-                'cosine_score': f"{sim_score_val:.2f}",
-                'is_sparse_corpus': cand['is_sparse_corpus'],
-                'top_features': xai_explanation['top_features'],
-                'other_features': xai_explanation['other_features'],
-                'xai_text_id': xai_explanation['xai_text_id'],
-                'xai_text_en': xai_explanation['xai_text_en'],
-                'xai_explanation': xai_explanation,
-                'explanation_en': xai_explanation['xai_text_en']
-            }
-            accepted_recommendations.append(rec_item)
+            accepted_recommendations.append(
+                _build_recommendation_item(cand, cand_row, xai_explanation)
+            )
 
         if len(accepted_recommendations) >= top_n:
             break
 
-    # Flag tight clusters (recommendations with nearly identical top scores)
-    if accepted_recommendations:
-        max_sim_pct = max(r['similarity_percentage'] for r in accepted_recommendations)
-        tight_count = sum(1 for r in accepted_recommendations if (max_sim_pct - r['similarity_percentage']) <= 1.5)
-        is_tight_group = tight_count >= 3
-
-        for r in accepted_recommendations:
-            r['is_tight_cluster'] = bool(is_tight_group and (max_sim_pct - r['similarity_percentage']) <= 1.5)
-
-    target_pos_val = safe_float(target_row.get('positive_reviews', 0), 0.0)
-    target_tot_val = safe_float(target_row.get('total_reviews', 0), 0.0)
-    target_rating_score = safe_float(target_row.get('rating_score', 0), 0.0)
-    if target_rating_score == 0 and target_tot_val > 0:
-        target_rating_score = round((target_pos_val / target_tot_val) * 100, 1)
-
-    target_appid = safe_int(target_row.get('steam_appid', 0), 0)
-    target_data = {
-        'steam_appid': target_appid,
-        'name': str(target_row['name']),
-        'price': safe_float(target_row.get('price', 0.0), 0.0),
-        'genres': str(target_row['genres']),
-        'tags': str(target_row['tags']),
-        'header_image': sanitize_image_url(target_row.get('header_image', ''), target_appid),
-        'short_description': str(target_row['short_description']),
-        'detailed_description': str(target_row['detailed_description']),
-        'rating_score': target_rating_score,
-        'rating': str(target_row.get('rating', 'Very Positive')),
-        'positive_reviews': target_pos_val,
-        'total_reviews': target_tot_val,
-        'similarity_score': 100.0,
-        'is_sparse_corpus': check_is_sparse_corpus(target_row),
-        'explanation': "Game target pencarian utama."
-    }
+    _apply_tight_cluster_flags(accepted_recommendations)
+    target_data = _build_target_game_payload(target_row)
     t_end = time.time()
 
     # Latency profiling log
     try:
         print(f"\n=== PROFILING RESULTS FOR '{query_clean}' (top_n={top_n}) ===")
-        print(f"1. Target Search Match : {(t_match - t0)*1000:.2f} ms")
-        print(f"2. Cosine Similarity   : {(t_cosine - t_match)*1000:.2f} ms")
-        print(f"3. Soft Penalty Vector : {t_sparse_sum*1000:.2f} ms")
-        print(f"4. Sorting Candidates  : {(t_sort - t_sort_start)*1000:.2f} ms")
+        print(f"1. Target Search Match : {t_match_dur*1000:.2f} ms")
+        print(f"2. Cosine Similarity   : {t_cosine_dur*1000:.2f} ms")
+        print(f"3. Soft Penalty Vector : {t_sparse_dur*1000:.2f} ms")
+        print(f"4. Sorting Candidates  : {t_sort_dur*1000:.2f} ms")
         print(f"5. Levenshtein Loop    : {t_lev_sum*1000:.2f} ms")
         print(f"6. XAI Extraction      : {t_xai_sum*1000:.2f} ms")
         print(f"TOTAL EXCLUSIVELY      : {(t_end - t0)*1000:.2f} ms\n")
@@ -987,7 +1233,8 @@ def get_recommendations_data(
     if not ensure_models_loaded():
         return {'error_type': 'model_unavailable'}, "Layanan rekomendasi sedang tidak tersedia karena model belum dapat dimuat."
     query_clean = sanitize_input(title).lower().strip()
-    return _cached_get_recommendations(query_clean, top_n)
+    valid_top_n = parse_valid_top_n(top_n, default=12)
+    return _cached_get_recommendations(query_clean, valid_top_n)
 
 
 @app.route('/', methods=['GET', 'POST'])
@@ -1005,9 +1252,9 @@ def home() -> Union[Response, str, Tuple[str, int]]:
     recommendations = None
     status_code = 200
 
-    raw_top_n = request.form.get('top_n', type=int) or request.args.get('top_n', type=int) or 12
+    raw_top_n = request.form.get('top_n') if request.method == 'POST' else request.args.get('top_n')
     # Security: whitelist valid top_n to prevent memory exhaustion / DoS
-    top_n = raw_top_n if raw_top_n in (6, 12, 18, 24) else 12
+    top_n = parse_valid_top_n(raw_top_n, default=12)
 
     if request.method == 'POST':
         search_query = sanitize_input(request.form.get('game_title', ''))
@@ -1139,16 +1386,12 @@ def api_recommend() -> Tuple[Response, int]:
         else:
             data = {}
         game_title = data.get('game_title') if 'game_title' in data else request.form.get('game_title', '')
-        raw_top_n = data.get('top_n') if 'top_n' in data else (request.form.get('top_n', type=int) or 12)
+        raw_top_n = data.get('top_n') if 'top_n' in data else request.form.get('top_n')
     else:
         game_title = request.args.get('q') or request.args.get('game_title', '')
-        raw_top_n = request.args.get('top_n', type=int) or 12
+        raw_top_n = request.args.get('top_n')
 
-    try:
-        raw_top_n_int = int(raw_top_n)
-        top_n = raw_top_n_int if raw_top_n_int in (6, 12, 18, 24) else 12
-    except (ValueError, TypeError):
-        top_n = 12
+    top_n = parse_valid_top_n(raw_top_n, default=12)
 
     game_title = sanitize_input(game_title)
     if not game_title:
