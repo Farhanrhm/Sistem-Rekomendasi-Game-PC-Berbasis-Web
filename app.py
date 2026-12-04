@@ -452,17 +452,21 @@ def normalize_delimited_field(value: Any, sep: str = ';') -> str:
 def normalize_game_metadata(row: Any) -> Dict[str, Any]:
     """Extract and normalize core game metadata from a Series or mapping without KeyError or 'nan'."""
     getter = row.get if hasattr(row, 'get') else (lambda k, d=None: d)
-    appid = safe_int(getter('steam_appid', 0), 0)
-    pos_reviews = safe_float(getter('positive_reviews', 0), 0.0)
-    tot_reviews = safe_float(getter('total_reviews', 0), 0.0)
+    appid = max(0, safe_int(getter('steam_appid', 0), 0))
+    price = max(0.0, safe_float(getter('price', 0.0), 0.0))
+    pos_reviews = max(0.0, safe_float(getter('positive_reviews', 0), 0.0))
+    tot_reviews = max(0.0, safe_float(getter('total_reviews', 0), 0.0))
+    if tot_reviews > 0 and pos_reviews > tot_reviews:
+        pos_reviews = tot_reviews
     rating_score = safe_float(getter('rating_score', 0), 0.0)
-    if rating_score == 0 and tot_reviews > 0:
+    if rating_score <= 0 and tot_reviews > 0:
         rating_score = round((pos_reviews / tot_reviews) * 100, 1)
+    rating_score = min(100.0, max(0.0, rating_score))
 
     return {
         'steam_appid': appid,
         'name': normalize_text_field(getter('name', ''), ''),
-        'price': safe_float(getter('price', 0.0), 0.0),
+        'price': price,
         'genres': normalize_delimited_field(getter('genres', '')),
         'tags': normalize_delimited_field(getter('tags', '')),
         'header_image': sanitize_image_url(getter('header_image', ''), appid),
@@ -824,7 +828,8 @@ def _find_exact_match_pos(
 def _resolve_target_game_pos(
     query_clean: str,
     df_target: pd.DataFrame,
-    indices_map: Optional[pd.Series]
+    indices_map: Optional[pd.Series],
+    fuzzy_finder: Any = None
 ) -> Tuple[Optional[int], Optional[str], List[str]]:
     """Resolve query text to a positional DataFrame index with substring and fuzzy fallbacks."""
     target_pos = _find_exact_match_pos(query_clean, df_target, indices_map)
@@ -835,7 +840,11 @@ def _resolve_target_game_pos(
     if not sub_matches.empty:
         return int(df_target.index.get_loc(sub_matches.index[0])), None, []
 
-    closest_candidates = fuzzy_find_closest_titles(query_clean, df_target, limit=5)
+    closest_candidates = (
+        list(fuzzy_finder(query_clean))
+        if fuzzy_finder is not None
+        else fuzzy_find_closest_titles(query_clean, df_target, limit=5)
+    )
     if closest_candidates:
         best_match = closest_candidates[0]
         dist = Levenshtein.distance(query_clean, best_match.lower())
@@ -850,6 +859,32 @@ def _resolve_target_game_pos(
         return None, None, closest_candidates
 
     return None, None, []
+
+
+def _score_fuzzy_candidate(
+    query_lower: str,
+    name_lower: str,
+    max_distance: int,
+    q_words: List[str],
+    n_words: Optional[Union[Tuple[str, ...], List[str]]],
+    max_allowed_word_dist: int
+) -> Optional[int]:
+    """Return edit distance if candidate qualifies via full-title or token-level match, else None."""
+    dist = Levenshtein.distance(query_lower, name_lower, score_cutoff=max_distance)
+    if dist <= max_distance:
+        return dist
+    if not q_words:
+        return None
+    resolved_words = n_words if n_words is not None else re.findall(r'\w+', name_lower)
+    if len(resolved_words) != len(q_words):
+        return None
+    total_word_dist = 0
+    for qw, nw in zip(q_words, resolved_words):
+        remaining = max_allowed_word_dist - total_word_dist
+        total_word_dist += Levenshtein.distance(qw, nw, score_cutoff=remaining)
+        if total_word_dist > max_allowed_word_dist:
+            return None
+    return total_word_dist
 
 
 def fuzzy_find_closest_titles(
@@ -879,10 +914,9 @@ def fuzzy_find_closest_titles(
     if q_len == 0:
         return []
 
-    q_words = [w for w in re.findall(r'\w+', query_lower) if len(w) >= 2]
-    q_word_count = len(q_words)
-    check_words = 2 <= q_word_count <= 6
-    max_allowed_word_dist = sum(1 if len(qw) <= 4 else 2 for qw in q_words) if check_words else 0
+    raw_q_words = [w for w in re.findall(r'\w+', query_lower) if len(w) >= 2]
+    active_q_words = raw_q_words if 2 <= len(raw_q_words) <= 6 else []
+    max_allowed_word_dist = sum(1 if len(qw) <= 4 else 2 for qw in active_q_words)
 
     if q_len <= 3:
         max_distance = 1
@@ -902,19 +936,11 @@ def fuzzy_find_closest_titles(
             if not bucket:
                 continue
             for name, name_lower, _, n_words in bucket:
-                dist = Levenshtein.distance(query_lower, name_lower, score_cutoff=max_distance)
-                if dist <= max_distance:
-                    candidates.append((name, dist))
-                    continue
-                if check_words and len(n_words) == q_word_count:
-                    total_word_dist = 0
-                    for qw, nw in zip(q_words, n_words):
-                        remaining = max_allowed_word_dist - total_word_dist
-                        total_word_dist += Levenshtein.distance(qw, nw, score_cutoff=remaining)
-                        if total_word_dist > max_allowed_word_dist:
-                            break
-                    else:
-                        candidates.append((name, total_word_dist))
+                score = _score_fuzzy_candidate(
+                    query_lower, name_lower, max_distance, active_q_words, n_words, max_allowed_word_dist
+                )
+                if score is not None:
+                    candidates.append((name, score))
     else:
         for raw_name in df_target['name'].dropna().unique():
             name = str(raw_name)
@@ -922,23 +948,11 @@ def fuzzy_find_closest_titles(
             n_len = len(name_lower)
             if n_len < min_target_len or n_len > max_target_len:
                 continue
-
-            dist = Levenshtein.distance(query_lower, name_lower, score_cutoff=max_distance)
-            if dist <= max_distance:
-                candidates.append((name, dist))
-                continue
-
-            if check_words:
-                n_words = re.findall(r'\w+', name_lower)
-                if len(n_words) == q_word_count:
-                    total_word_dist = 0
-                    for qw, nw in zip(q_words, n_words):
-                        remaining = max_allowed_word_dist - total_word_dist
-                        total_word_dist += Levenshtein.distance(qw, nw, score_cutoff=remaining)
-                        if total_word_dist > max_allowed_word_dist:
-                            break
-                    else:
-                        candidates.append((name, total_word_dist))
+            score = _score_fuzzy_candidate(
+                query_lower, name_lower, max_distance, active_q_words, None, max_allowed_word_dist
+            )
+            if score is not None:
+                candidates.append((name, score))
 
     candidates.sort(key=lambda x: (x[1], abs(len(x[0]) - q_len)))
 
@@ -951,41 +965,6 @@ def fuzzy_find_closest_titles(
             if len(result) >= limit:
                 break
     return result
-
-
-def generate_dynamic_xai_text(
-    genre_contributions: List[Tuple[str, float]],
-    tag_contributions: List[Tuple[str, float]]
-) -> str:
-    """Generate dynamic textual Explainable AI (XAI) rationale based on top TF-IDF weights.
-
-    Args:
-        genre_contributions (List[Tuple[str, float]]): List of tuples containing (genre_name, score).
-        tag_contributions (List[Tuple[str, float]]): List of tuples containing (tag_name, score).
-
-    Returns:
-        str: Human-readable Indonesian explanation detailing shared attributes.
-    """
-    candidates: List[Dict[str, Any]] = []
-    for g, score in genre_contributions:
-        candidates.append({'type': 'Genre', 'name': g, 'score': score})
-    for t, score in tag_contributions:
-        candidates.append({'type': 'Tag', 'name': t, 'score': score})
-
-    candidates.sort(key=lambda x: x['score'], reverse=True)
-
-    if not candidates:
-        return "Game ini direkomendasikan berdasarkan tingkat kemiripan fitur utama dengan game yang Anda pilih."
-
-    if len(candidates) == 1:
-        f1 = candidates[0]
-        return f"Game ini direkomendasikan karena memiliki {f1['type']} {f1['name']} yang serupa dengan game yang Anda pilih."
-
-    f1, f2 = candidates[0], candidates[1]
-    return (
-        f"Game ini direkomendasikan karena memiliki {f1['type']} {f1['name']} "
-        f"dan {f2['type']} {f2['name']} yang serupa dengan game yang Anda pilih."
-    )
 
 
 def _compute_shared_feature_contributions(
@@ -1426,31 +1405,9 @@ def _cached_get_recommendations(
     top_n: int = 12
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """Resolve query and retrieve cached recommendations without letting 404 misses evict valid entries."""
-    target_pos = _find_exact_match_pos(query_clean, df, indices)
-    corrected_from: Optional[str] = None
-    fuzzy_suggestions: List[str] = []
-
-    if target_pos is None:
-        sub_matches = _rank_substring_matches(df, query_clean)
-        if not sub_matches.empty:
-            target_pos = int(df.index.get_loc(sub_matches.index[0]))
-        else:
-            closest_candidates = list(_cached_fuzzy_not_found(query_clean))
-            if closest_candidates:
-                best_match = closest_candidates[0]
-                dist = Levenshtein.distance(query_clean, best_match.lower())
-                if dist <= (2 if len(query_clean) >= 5 else 1):
-                    corrected_pos = _find_exact_match_pos(best_match.lower(), df, indices)
-                    if corrected_pos is None:
-                        corrected_sub = _rank_substring_matches(df, best_match.lower())
-                        if not corrected_sub.empty:
-                            corrected_pos = int(df.index.get_loc(corrected_sub.index[0]))
-                    if corrected_pos is not None:
-                        target_pos = corrected_pos
-                        corrected_from = query_clean
-                if target_pos is None:
-                    fuzzy_suggestions = closest_candidates
-
+    target_pos, corrected_from, fuzzy_suggestions = _resolve_target_game_pos(
+        query_clean, df, indices, fuzzy_finder=_cached_fuzzy_not_found
+    )
     if target_pos is None:
         return {
             'error_type': 'not_found',
@@ -1658,6 +1615,61 @@ def _has_excessive_json_depth(raw_bytes: bytes, max_depth: int = 10) -> bool:
     return False
 
 
+def _parse_recommend_request() -> Tuple[str, int, Optional[Tuple[Response, int]]]:
+    """Extract and validate game_title and top_n from GET/POST /api/recommend requests."""
+    if request.method == 'POST':
+        if request.mimetype != 'application/json':
+            return '', 12, (jsonify({
+                'status': 'error',
+                'message': 'Header Content-Type harus berupa application/json.'
+            }), 415)
+        raw_body = request.get_data(cache=True)
+        if not raw_body or _has_excessive_json_depth(raw_body, max_depth=10):
+            return '', 12, (jsonify({
+                'status': 'error',
+                'message': 'Payload JSON tidak valid atau terlalu dalam.'
+            }), 400)
+        try:
+            raw_json = request.get_json(silent=True)
+        except (ValueError, RecursionError, UnicodeDecodeError):
+            raw_json = None
+        if raw_json is None or not isinstance(raw_json, dict):
+            return '', 12, (jsonify({
+                'status': 'error',
+                'message': 'Payload JSON tidak valid atau harus berupa objek (JSON object).'
+            }), 400)
+        raw_title = raw_json.get('game_title', '')
+        raw_top_n = raw_json.get('top_n')
+    else:
+        raw_title = request.args.get('q') or request.args.get('game_title', '')
+        raw_top_n = request.args.get('top_n')
+
+    top_n = parse_valid_top_n(raw_top_n, default=12)
+    game_title = sanitize_input(raw_title)
+    if not game_title:
+        return '', top_n, (jsonify({
+            'status': 'error',
+            'message': 'Parameter game_title tidak boleh kosong.'
+        }), 400)
+    return game_title, top_n, None
+
+
+def _build_recommend_error_response(result: Any, error_msg: str) -> Tuple[Response, int]:
+    """Map recommendation engine error payloads to standardized JSON HTTP responses."""
+    is_unavailable = isinstance(result, dict) and result.get('error_type') == 'model_unavailable'
+    is_not_found = (isinstance(result, dict) and result.get('error_type') == 'not_found') or ('tidak ditemukan' in error_msg)
+    if is_unavailable:
+        status_code = 503
+    elif is_not_found:
+        status_code = 404
+    else:
+        status_code = 500
+    error_payload: Dict[str, Any] = {'status': 'error', 'message': error_msg}
+    if status_code == 404:
+        error_payload['fuzzy_suggestions'] = result.get('fuzzy_suggestions', []) if isinstance(result, dict) else []
+    return jsonify(error_payload), status_code
+
+
 @app.route('/api/recommend', methods=['GET', 'POST'])
 @limiter.limit("30 per minute", override_defaults=False)
 def api_recommend() -> Tuple[Response, int]:
@@ -1668,54 +1680,13 @@ def api_recommend() -> Tuple[Response, int]:
     Returns:
         Tuple[Response, int]: JSON response payload accompanied by appropriate HTTP status code.
     """
-    if request.method == 'POST':
-        if request.mimetype != 'application/json':
-            return jsonify({
-                'status': 'error',
-                'message': 'Header Content-Type harus berupa application/json.'
-            }), 415
-        raw_body = request.get_data(cache=True)
-        if not raw_body or _has_excessive_json_depth(raw_body, max_depth=10):
-            return jsonify({
-                'status': 'error',
-                'message': 'Payload JSON tidak valid atau terlalu dalam.'
-            }), 400
-        try:
-            raw_json = request.get_json(silent=True)
-        except (ValueError, RecursionError, UnicodeDecodeError):
-            raw_json = None
-        if raw_json is None or not isinstance(raw_json, dict):
-            return jsonify({
-                'status': 'error',
-                'message': 'Payload JSON tidak valid atau harus berupa objek (JSON object).'
-            }), 400
-        data = raw_json
-        game_title = data.get('game_title', '')
-        raw_top_n = data.get('top_n')
-    else:
-        game_title = request.args.get('q') or request.args.get('game_title', '')
-        raw_top_n = request.args.get('top_n')
-
-    top_n = parse_valid_top_n(raw_top_n, default=12)
-
-    game_title = sanitize_input(game_title)
-    if not game_title:
-        return jsonify({'status': 'error', 'message': 'Parameter game_title tidak boleh kosong.'}), 400
+    game_title, top_n, parse_error = _parse_recommend_request()
+    if parse_error is not None:
+        return parse_error
 
     result, error_msg = get_recommendations_data(game_title, top_n=top_n)
     if error_msg:
-        is_unavailable = isinstance(result, dict) and result.get('error_type') == 'model_unavailable'
-        is_not_found = (isinstance(result, dict) and result.get('error_type') == 'not_found') or ('tidak ditemukan' in error_msg)
-        if is_unavailable:
-            status_code = 503
-        elif is_not_found:
-            status_code = 404
-        else:
-            status_code = 500
-        error_payload: Dict[str, Any] = {'status': 'error', 'message': error_msg}
-        if status_code == 404:
-            error_payload['fuzzy_suggestions'] = result.get('fuzzy_suggestions', []) if isinstance(result, dict) else []
-        return jsonify(error_payload), status_code
+        return _build_recommend_error_response(result, error_msg)
 
     return jsonify({
         'status': 'success',
