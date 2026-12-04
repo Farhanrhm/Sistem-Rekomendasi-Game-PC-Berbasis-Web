@@ -6,7 +6,9 @@ ranking optimizations (tie-breaking with review counts & sparse penalties),
 diversification via Levenshtein distance, and Explainable AI (XAI) extraction.
 """
 
-from typing import Any, Dict, List, Optional, Tuple, Union
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from functools import lru_cache
 from urllib.parse import urlparse
 import hashlib
@@ -20,17 +22,17 @@ import threading
 import time
 import zlib
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, make_response, render_template, request
 from flask_cors import CORS
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from werkzeug.middleware.proxy_fix import ProxyFix
 import Levenshtein
-import numpy as np
-import pandas as pd
-from scipy.sparse import csr_matrix
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import linear_kernel
+
+if TYPE_CHECKING:
+    import pandas as pd
+    from scipy.sparse import csr_matrix
+    from sklearn.feature_extraction.text import TfidfVectorizer
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024  # 64 KB payload limit against oversized POST DoS
@@ -106,6 +108,11 @@ def set_secure_headers(response: Response) -> Response:
 
     if request.path.startswith('/static/'):
         response.headers['Cache-Control'] = 'public, max-age=604800'
+    elif response.status_code >= 400:
+        response.headers['Cache-Control'] = 'no-store'
+    elif 'Cache-Control' not in response.headers:
+        if request.path.startswith('/api/') or request.method == 'POST' or bool(request.args):
+            response.headers['Cache-Control'] = 'no-store'
     return response
 
 
@@ -159,11 +166,14 @@ def sanitize_image_url(raw_url: Any, appid: int = 0) -> str:
     )
     if raw_url is None:
         return fallback_url
-    try:
-        if pd.isna(raw_url):
-            return fallback_url
-    except (TypeError, ValueError):
-        pass
+    if isinstance(raw_url, float) and math.isnan(raw_url):
+        return fallback_url
+    if pd is not None:
+        try:
+            if pd.isna(raw_url):
+                return fallback_url
+        except (TypeError, ValueError):
+            pass
 
     url_str = str(raw_url).strip()
     if not url_str or url_str.lower() == 'nan':
@@ -247,11 +257,12 @@ def safe_float(value: Any, default: float = 0.0) -> float:
     """Safely convert a value to a finite float, guarding against None/NaN/Inf."""
     if value is None or isinstance(value, bool):
         return default
-    try:
-        if pd.isna(value):
-            return default
-    except (TypeError, ValueError):
-        pass
+    if pd is not None:
+        try:
+            if pd.isna(value):
+                return default
+        except (TypeError, ValueError):
+            pass
     try:
         num = float(value)
         return num if math.isfinite(num) else default
@@ -263,13 +274,14 @@ def safe_int(value: Any, default: int = 0) -> int:
     """Safely convert a value to an int, guarding against None/NaN/Inf."""
     if value is None or isinstance(value, bool):
         return default
-    if isinstance(value, (int, np.integer)):
+    if isinstance(value, int) or (np is not None and isinstance(value, np.integer)):
         return int(value)
-    try:
-        if pd.isna(value):
-            return default
-    except (TypeError, ValueError):
-        pass
+    if pd is not None:
+        try:
+            if pd.isna(value):
+                return default
+        except (TypeError, ValueError):
+            pass
     try:
         num = float(value)
         return int(num) if math.isfinite(num) else default
@@ -342,10 +354,24 @@ def _safe_load_verified_pickle(models_dir: str, filename: str, expected_hashes: 
         return pickle.load(f)
 
 
+# True lazy-loaded model & ML module state guarded by reentrant lock
+_model_lock = threading.RLock()
+_models_loaded: bool = False
+np: Any = None
+pd: Any = None
+csr_matrix: Any = None
+TfidfVectorizer: Any = None
+linear_kernel: Any = None
+df: Optional[pd.DataFrame] = None
+tfidf_matrix: Optional[csr_matrix] = None
+tfidf_vectorizer: Optional[TfidfVectorizer] = None
+indices: Optional[pd.Series] = None
+
+
 def load_model_artifacts(
     base_dir: str = BASE_DIR
 ) -> Tuple[Optional[pd.DataFrame], Optional[csr_matrix], Optional[TfidfVectorizer], Optional[pd.Series]]:
-    """Load pre-trained recommendation data artifacts from disk into RAM after SHA-256 verification.
+    """Lazily import ML libraries under lock and load model artifacts after SHA-256 verification.
 
     Args:
         base_dir (str, optional): Root directory containing the models folder. Defaults to BASE_DIR.
@@ -354,6 +380,7 @@ def load_model_artifacts(
         Tuple[Optional[pd.DataFrame], Optional[csr_matrix], Optional[TfidfVectorizer], Optional[pd.Series]]:
             Loaded DataFrame, Sparse TF-IDF CSR Matrix, fitted Vectorizer, and Title-to-Index Series.
     """
+    global np, pd, csr_matrix, TfidfVectorizer, linear_kernel
     print("[LAZY LOADING] Memverifikasi checksum SHA-256 dan memuat file model .pkl ke dalam RAM peladen...")
     loaded_df = None
     loaded_matrix = None
@@ -361,6 +388,26 @@ def load_model_artifacts(
     loaded_indices = None
 
     try:
+        with _model_lock:
+            if (
+                np is None
+                or pd is None
+                or csr_matrix is None
+                or TfidfVectorizer is None
+                or linear_kernel is None
+            ):
+                import numpy as _np
+                import pandas as _pd
+                from scipy.sparse import csr_matrix as _csr_matrix
+                from sklearn.feature_extraction.text import TfidfVectorizer as _TfidfVectorizer
+                from sklearn.metrics.pairwise import linear_kernel as _linear_kernel
+
+                np = _np
+                pd = _pd
+                csr_matrix = _csr_matrix
+                TfidfVectorizer = _TfidfVectorizer
+                linear_kernel = _linear_kernel
+
         models_dir = os.path.join(base_dir, 'models')
         expected_hashes = _load_checksum_manifest(models_dir)
         loaded_df = _safe_load_verified_pickle(models_dir, 'game_data.pkl', expected_hashes)
@@ -373,15 +420,6 @@ def load_model_artifacts(
         print("Harap pastikan file models/*.pkl dan models/checksums.sha256 valid.")
 
     return loaded_df, loaded_matrix, loaded_vec, loaded_indices
-
-
-# True lazy-loaded model state guarded by double-checked locking
-_model_lock = threading.Lock()
-_models_loaded: bool = False
-df: Optional[pd.DataFrame] = None
-tfidf_matrix: Optional[csr_matrix] = None
-tfidf_vectorizer: Optional[TfidfVectorizer] = None
-indices: Optional[pd.Series] = None
 
 
 def ensure_models_loaded(base_dir: str = BASE_DIR) -> bool:
@@ -954,11 +992,11 @@ def get_recommendations_data(
 
 @app.route('/', methods=['GET', 'POST'])
 @limiter.limit("30 per minute")
-def home() -> Union[str, Tuple[str, int]]:
+def home() -> Union[Response, str, Tuple[str, int]]:
     """Handle home page rendering and recommendation queries via GET or POST.
 
     Returns:
-        Union[str, Tuple[str, int]]: Rendered HTML template index.html (with optional HTTP status).
+        Union[Response, str, Tuple[str, int]]: Rendered HTML template or response with Cache-Control / status.
     """
     search_query = ""
     error = None
@@ -1012,7 +1050,13 @@ def home() -> Union[str, Tuple[str, int]]:
         error=error,
         error_type=error_type
     )
-    return (rendered, status_code) if status_code != 200 else rendered
+    if status_code != 200:
+        return rendered, status_code
+    if request.method == 'GET' and not request.args:
+        response = make_response(rendered)
+        response.headers['Cache-Control'] = 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400'
+        return response
+    return rendered
 
 
 @app.route('/robots.txt', methods=['GET'])
