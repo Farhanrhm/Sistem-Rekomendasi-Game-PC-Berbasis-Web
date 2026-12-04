@@ -23,6 +23,38 @@
         document.documentElement.setAttribute("lang", storedLang);
     }
 
+    var TRUSTED_STEAM_IMAGE_HOSTS = {
+        "cdn.akamai.steamstatic.com": true,
+        "shared.akamai.steamstatic.com": true,
+        "shared.cloudflare.steamstatic.com": true,
+        "shared.fastly.steamstatic.com": true,
+        "avatars.steamstatic.com": true
+    };
+    var SAFE_IMAGE_URL_RE = /^[A-Za-z0-9._~:/?#[\]@!$&*+,=%-]+$/;
+    var SAFE_CLASS_RE = /^[A-Za-z0-9_-]+$/;
+
+    function isSafeSteamImageUrl(rawUrl) {
+        if (typeof rawUrl !== "string") return false;
+        var trimmed = rawUrl.trim();
+        if (!trimmed || !SAFE_IMAGE_URL_RE.test(trimmed)) return false;
+        try {
+            var parsed = new URL(trimmed);
+            return (
+                parsed.protocol === "https:" &&
+                parsed.port === "" &&
+                parsed.username === "" &&
+                parsed.password === "" &&
+                parsed.pathname.indexOf("/") === 0 &&
+                Object.prototype.hasOwnProperty.call(
+                    TRUSTED_STEAM_IMAGE_HOSTS,
+                    parsed.hostname.toLowerCase()
+                )
+            );
+        } catch (e) {
+            return false;
+        }
+    }
+
     function applyImageFallback(img) {
         if (!img || img.tagName !== "IMG") return;
         if (img.dataset.fallbackApplied === "true") return;
@@ -35,12 +67,13 @@
 
         img.dataset.fallbackApplied = "true";
 
-        if (fallbackSrc) {
-            img.src = fallbackSrc;
+        if (fallbackSrc && isSafeSteamImageUrl(fallbackSrc)) {
+            var safeUrl = fallbackSrc.trim();
+            img.src = safeUrl;
             if (updateBg && img.parentElement) {
-                img.parentElement.style.setProperty("--bg-img", 'url("' + fallbackSrc + '")');
+                img.parentElement.style.setProperty("--bg-img", 'url("' + safeUrl + '")');
             }
-        } else if (fallbackClass) {
+        } else if (fallbackClass && SAFE_CLASS_RE.test(fallbackClass)) {
             img.classList.add(fallbackClass);
         }
     }

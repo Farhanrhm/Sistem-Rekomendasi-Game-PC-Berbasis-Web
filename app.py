@@ -14,12 +14,15 @@ from urllib.parse import urlparse
 import hashlib
 import hmac
 import html
+import io
+import ipaddress
 import math
 import os
 import pickle
 import re
 import threading
 import time
+import unicodedata
 import zlib
 
 from flask import Flask, Response, jsonify, make_response, render_template, request
@@ -36,13 +39,61 @@ if TYPE_CHECKING:
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024  # 64 KB payload limit against oversized POST DoS
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+
+def _is_trusted_proxy_env() -> bool:
+    """Return True only when running behind Vercel Edge or an explicitly trusted reverse proxy."""
+    return bool(os.environ.get("VERCEL")) or (
+        os.environ.get("TRUST_PROXY_HEADERS", "").strip().lower() in ("1", "true", "yes")
+    )
+
+
+class _TrustedProxyMiddleware:
+    """Apply Werkzeug ProxyFix (x_for=1, x_proto=1, x_host=0) only in trusted proxy environments."""
+
+    def __init__(self, wsgi_app: Any) -> None:
+        self._raw_app = wsgi_app
+        self._proxied_app = ProxyFix(wsgi_app, x_for=1, x_proto=1, x_host=0)
+
+    def __call__(self, environ: Dict[str, Any], start_response: Any) -> Any:
+        if _is_trusted_proxy_env():
+            return self._proxied_app(environ, start_response)
+        return self._raw_app(environ, start_response)
+
+
+app.wsgi_app = _TrustedProxyMiddleware(app.wsgi_app)
+
+
+def _extract_valid_ip(raw_header: Optional[str]) -> Optional[str]:
+    """Parse and canonicalize the first IP address from a trusted proxy header."""
+    if not raw_header:
+        return None
+    candidate = raw_header.split(",")[0].strip()
+    if not candidate:
+        return None
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return None
+
+
+def _get_client_ip() -> str:
+    """Resolve client IP from canonical Vercel Edge headers or direct socket address."""
+    if os.environ.get("VERCEL"):
+        for header_name in ("X-Vercel-Forwarded-For", "X-Real-IP"):
+            parsed_ip = _extract_valid_ip(request.headers.get(header_name))
+            if parsed_ip:
+                return parsed_ip
+    return get_remote_address() or "127.0.0.1"
+
 
 # Fallback to in-memory storage if Redis URI is not configured in the environment.
+# For multi-instance Vercel production, configure RATELIMIT_STORAGE_URI (e.g. Upstash Redis)
+# and pair with Vercel Firewall edge rate limiting.
 RATELIMIT_STORAGE_URI: str = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
 
 limiter: Limiter = Limiter(
-    get_remote_address,
+    _get_client_ip,
     app=app,
     default_limits=["300 per day", "100 per hour"],
     storage_uri=RATELIMIT_STORAGE_URI
@@ -88,58 +139,106 @@ def set_secure_headers(response: Response) -> Response:
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Permissions-Policy'] = 'geolocation=(), microphone=(), camera=()'
-    if request.is_secure:
+    response.headers['Cross-Origin-Opener-Policy'] = 'same-origin'
+    response.headers['Cross-Origin-Resource-Policy'] = (
+        'same-site' if request.path.startswith('/api/') else 'same-origin'
+    )
+    is_https_or_prod = request.is_secure or bool(os.environ.get("VERCEL"))
+    if is_https_or_prod:
         response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
 
-    # Content Security Policy (CSP): Strict script-src without 'unsafe-inline', trusted CDNs & Steam assets
+    # Content Security Policy (CSP): Strict script-src pinned to exact jQuery asset, no 'unsafe-inline'
     csp_directives = [
         "default-src 'self'",
-        "script-src 'self' https://code.jquery.com",
+        "script-src 'self' https://code.jquery.com/jquery-3.6.0.min.js",
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com",
         "font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com data:",
         "img-src 'self' data: https://cdn.akamai.steamstatic.com https://shared.akamai.steamstatic.com https://shared.cloudflare.steamstatic.com https://shared.fastly.steamstatic.com https://avatars.steamstatic.com",
         "connect-src 'self'",
         "object-src 'none'",
+        "frame-src 'none'",
         "frame-ancestors 'none'",
         "base-uri 'self'",
         "form-action 'self'"
     ]
+    if is_https_or_prod:
+        csp_directives.append("upgrade-insecure-requests")
     response.headers['Content-Security-Policy'] = "; ".join(csp_directives)
 
-    if request.path.startswith('/static/'):
-        response.headers['Cache-Control'] = 'public, max-age=604800'
-    elif response.status_code >= 400:
+    if response.status_code >= 400:
         response.headers['Cache-Control'] = 'no-store'
+    elif request.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'public, max-age=604800'
     elif 'Cache-Control' not in response.headers:
         if request.path.startswith('/api/') or request.method == 'POST' or bool(request.args):
             response.headers['Cache-Control'] = 'no-store'
     return response
 
 
-def sanitize_input(user_input: Optional[str]) -> str:
-    """Sanitize user search queries to prevent Cross-Site Scripting (XSS) and injection.
+_CONFUSABLE_ASCII_CHARS = frozenset('<>/"\'&;()\\')
 
-    Pre-truncates oversized input and uses iterative regex stripping to eliminate
-    nested or malformed HTML tags.
+
+def _normalize_confusable_unicode(text: str) -> str:
+    """Normalize fullwidth ASCII and syntax homoglyphs while keeping catalog symbols like ™."""
+    normalized_chars: List[str] = []
+    for ch in text:
+        code = ord(ch)
+        if 0xFF01 <= code <= 0xFF5E or code == 0x3000:
+            normalized_chars.append(unicodedata.normalize('NFKC', ch))
+        else:
+            compat = unicodedata.normalize('NFKC', ch)
+            if compat != ch and any(c in _CONFUSABLE_ASCII_CHARS for c in compat):
+                normalized_chars.append(compat)
+            else:
+                normalized_chars.append(ch)
+    return unicodedata.normalize('NFC', ''.join(normalized_chars))
+
+
+def _strip_html_tags_iterative(text: str) -> str:
+    """Iteratively strip nested or malformed HTML tags and residual angle brackets."""
+    clean_str = text
+    prev = None
+    while prev != clean_str:
+        prev = clean_str
+        clean_str = re.sub(r'<[^>]*>', '', clean_str)
+    return clean_str.replace('<', '').replace('>', '')
+
+
+def sanitize_input(user_input: Optional[str]) -> str:
+    """Sanitize user search queries against XSS, double-encoding, homoglyphs, and log injection.
+
+    Pre-truncates oversized input, iteratively unescapes HTML entities, normalizes
+    confusable Unicode characters, strips nested HTML tags, and removes all C0/C1
+    control, CRLF/tab, and BiDi/zero-width format characters.
 
     Args:
         user_input (Optional[str]): Raw input string received from query parameters or form data.
 
     Returns:
-        str: Cleaned, unescaped, and length-capped text query.
+        str: Cleaned, normalized, and length-capped single-line text query.
     """
     if not user_input or not isinstance(user_input, str):
         return ""
     # Pre-truncate before unescape/regex loop to prevent CPU exhaustion on oversized strings
-    raw_bounded = user_input[:500]
-    # Strip null-bytes and dangerous ASCII control characters (0-8, 11-31, 127)
-    sanitized = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', raw_bounded)
-    clean_str = html.unescape(sanitized)
-    prev = None
-    while prev != clean_str:
-        prev = clean_str
-        clean_str = re.sub(r'<[^>]*>', '', clean_str)
-    clean_str = clean_str.replace('<', '').replace('>', '')
+    clean_str = user_input[:500]
+
+    # Iteratively unescape HTML entities (defeats double/triple-encoded payloads)
+    for _ in range(5):
+        unescaped = html.unescape(clean_str)
+        if unescaped == clean_str:
+            break
+        clean_str = unescaped
+
+    # Normalize fullwidth ASCII & HTML syntax homoglyphs before tag stripping
+    clean_str = _normalize_confusable_unicode(clean_str)
+    clean_str = _strip_html_tags_iterative(clean_str)
+
+    # Replace line breaks/tabs with single spaces and drop all Unicode Cc/Cf control & format chars
+    clean_str = re.sub(r'[\r\n\t]+', ' ', clean_str)
+    clean_str = ''.join(
+        ch for ch in clean_str
+        if ch != '\ufffd' and unicodedata.category(ch) not in ('Cc', 'Cf')
+    )
     return clean_str.strip()[:100]
 
 
@@ -152,16 +251,19 @@ TRUSTED_IMAGE_HOSTS = frozenset({
 })
 
 
-def sanitize_image_url(raw_url: Any, appid: int = 0) -> str:
-    """Validate Steam image URL against trusted HTTPS hosts and CSS-safe characters.
+_SAFE_IMAGE_URL_RE = re.compile(r'^[A-Za-z0-9._~:/?#\[\]@!$&*+,=%-]+$')
 
-    Rejects non-HTTPS schemes, untrusted hosts, quotes, parentheses, backslashes,
-    whitespace, and ASCII control characters so the URL is safe in both <img> src
-    and CSS url('...').
+
+def sanitize_image_url(raw_url: Any, appid: int = 0) -> str:
+    """Validate Steam image URL against trusted HTTPS hosts and strict ASCII CSS-safe characters.
+
+    Rejects non-HTTPS schemes, untrusted hosts, semicolons, angle/curly braces, quotes,
+    parentheses, backslashes, whitespace, non-ASCII, and control characters so the URL
+    is safe in both <img> src and CSS url('...').
     """
     fallback_url = (
         f"https://cdn.akamai.steamstatic.com/steam/apps/{appid}/header.jpg"
-        if isinstance(appid, int) and appid > 0
+        if isinstance(appid, int) and not isinstance(appid, bool) and appid > 0
         else ""
     )
     if raw_url is None:
@@ -179,8 +281,8 @@ def sanitize_image_url(raw_url: Any, appid: int = 0) -> str:
     if not url_str or url_str.lower() == 'nan':
         return fallback_url
 
-    # Reject quotes, parentheses, backslashes, whitespace, and control characters
-    if re.search(r'[\'"()\\\s\x00-\x1f\x7f]', url_str):
+    # Enforce strict ASCII URL character allowlist (blocks quotes, parens, ;, <>, {}, `, \, spaces, controls)
+    if not _SAFE_IMAGE_URL_RE.fullmatch(url_str):
         return fallback_url
 
     parsed = urlparse(url_str)
@@ -209,11 +311,14 @@ def _get_safe_base_url() -> str:
         "www.levelfind.my.id",
         "levelfind.my.id",
         "levelfind.vercel.app",
-        "localhost:5000",
-        "127.0.0.1:5000",
-        "localhost",
-        "127.0.0.1",
     }
+    if not os.environ.get("VERCEL"):
+        trusted_hosts.update({
+            "localhost:5000",
+            "127.0.0.1:5000",
+            "localhost",
+            "127.0.0.1",
+        })
     for env_key in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_URL"):
         vercel_host = os.environ.get(env_key, "").strip()
         if vercel_host:
@@ -223,7 +328,7 @@ def _get_safe_base_url() -> str:
 
     req_host = (request.host or "").strip().lower()
     if req_host in trusted_hosts:
-        scheme = "https" if request.is_secure else "http"
+        scheme = "https" if (request.is_secure or bool(os.environ.get("VERCEL"))) else "http"
         return f"{scheme}://{req_host}"
 
     return "https://www.levelfind.my.id"
@@ -233,7 +338,7 @@ def _build_game_json_ld(game: Dict[str, Any]) -> Dict[str, Any]:
     """Build a structured Schema.org VideoGame JSON-LD object."""
     raw_desc = str(game.get('short_description', '') or '').strip()
     if raw_desc and raw_desc.lower() != 'nan':
-        clean_desc = re.sub(r'<[^>]*>', '', html.unescape(raw_desc)).strip()
+        clean_desc = _strip_html_tags_iterative(html.unescape(raw_desc)).strip()
     else:
         clean_desc = ""
     if not clean_desc:
@@ -397,9 +502,44 @@ def _rank_substring_matches(df_target: pd.DataFrame, term: str) -> pd.DataFrame:
 BASE_DIR: str = os.path.dirname(os.path.abspath(__file__))
 
 
+_SHA256_HEX_RE = re.compile(r'^[0-9a-f]{64}$')
+_ALLOWED_PICKLE_GLOBALS = frozenset({
+    ("builtins", "slice"),
+    ("numpy", "dtype"),
+    ("numpy", "float64"),
+    ("numpy", "ndarray"),
+    ("numpy._core.multiarray", "_reconstruct"),
+    ("numpy._core.numeric", "_frombuffer"),
+    ("pandas._libs.internals", "_unpickle_block"),
+    ("pandas.core.frame", "DataFrame"),
+    ("pandas.core.indexes.base", "Index"),
+    ("pandas.core.indexes.base", "_new_Index"),
+    ("pandas.core.indexes.range", "RangeIndex"),
+    ("pandas.core.internals.managers", "BlockManager"),
+    ("pandas.core.internals.managers", "SingleBlockManager"),
+    ("pandas.core.series", "Series"),
+    ("scipy.sparse._csr", "csr_matrix"),
+    ("sklearn.feature_extraction.text", "TfidfTransformer"),
+    ("sklearn.feature_extraction.text", "TfidfVectorizer"),
+})
+
+
+class _RestrictedUnpickler(pickle.Unpickler):
+    """Unpickler restricted strictly to allowlisted NumPy/Pandas/SciPy/Scikit-Learn symbols."""
+
+    def find_class(self, module: str, name: str) -> Any:
+        if (module, name) not in _ALLOWED_PICKLE_GLOBALS:
+            raise pickle.UnpicklingError(
+                f"Simbol pickle tidak diizinkan diblokir: {module}.{name}"
+            )
+        return super().find_class(module, name)
+
+
 def _load_checksum_manifest(models_dir: str) -> Dict[str, str]:
-    """Parse SHA-256 checksum manifest located at models/checksums.sha256."""
+    """Parse and validate SHA-256 checksum manifest located at models/checksums.sha256."""
     manifest_path = os.path.join(models_dir, 'checksums.sha256')
+    if os.path.islink(manifest_path):
+        raise ValueError("Manifest checksum tidak boleh berupa symlink.")
     checksums: Dict[str, str] = {}
     with open(manifest_path, 'r', encoding='utf-8') as f:
         for raw_line in f:
@@ -407,15 +547,24 @@ def _load_checksum_manifest(models_dir: str) -> Dict[str, str]:
             if not line or line.startswith('#'):
                 continue
             parts = line.split()
-            if len(parts) >= 2:
-                digest_hex = parts[0].lower()
-                filename = os.path.basename(parts[1].lstrip('*'))
-                checksums[filename] = digest_hex
+            if len(parts) != 2:
+                raise ValueError("Format baris manifest checksum tidak valid.")
+            digest_hex = parts[0].lower()
+            raw_name = parts[1].lstrip('*')
+            if not _SHA256_HEX_RE.fullmatch(digest_hex):
+                raise ValueError("Digest SHA-256 pada manifest tidak valid.")
+            if '/' in raw_name or '\\' in raw_name or raw_name in ('', '.', '..'):
+                raise ValueError("Nama berkas pada manifest checksum tidak valid.")
+            if raw_name in checksums:
+                raise ValueError(f"Entri duplikat pada manifest untuk '{raw_name}'.")
+            checksums[raw_name] = digest_hex
     return checksums
 
 
 def _verify_file_sha256(filepath: str, expected_hex: str) -> bool:
     """Verify a local file's SHA-256 digest using constant-time comparison."""
+    if not _SHA256_HEX_RE.fullmatch(expected_hex.lower()):
+        return False
     hasher = hashlib.sha256()
     with open(filepath, 'rb') as f:
         for chunk in iter(lambda: f.read(1024 * 1024), b''):
@@ -424,15 +573,27 @@ def _verify_file_sha256(filepath: str, expected_hex: str) -> bool:
 
 
 def _safe_load_verified_pickle(models_dir: str, filename: str, expected_hashes: Dict[str, str]) -> Any:
-    """Verify SHA-256 checksum against manifest before unpickling a trusted local artifact."""
+    """Read once, verify SHA-256 digest, and deserialize via _RestrictedUnpickler (no TOCTOU)."""
+    if (
+        not filename
+        or os.path.basename(filename) != filename
+        or '/' in filename
+        or '\\' in filename
+        or filename in ('.', '..')
+    ):
+        raise ValueError("Nama berkas artefak model tidak valid.")
     expected_hex = expected_hashes.get(filename)
-    if not expected_hex:
+    if not expected_hex or not _SHA256_HEX_RE.fullmatch(expected_hex.lower()):
         raise ValueError(f"Checksum untuk '{filename}' tidak ditemukan di models/checksums.sha256.")
     filepath = os.path.join(models_dir, filename)
-    if not _verify_file_sha256(filepath, expected_hex):
-        raise ValueError(f"Integritas checksum SHA-256 gagal untuk '{filename}'.")
+    if os.path.islink(filepath):
+        raise ValueError(f"Berkas model '{filename}' tidak boleh berupa symlink.")
     with open(filepath, 'rb') as f:
-        return pickle.load(f)
+        raw_bytes = f.read()
+    actual_hex = hashlib.sha256(raw_bytes).hexdigest().lower()
+    if not hmac.compare_digest(actual_hex, expected_hex.lower()):
+        raise ValueError(f"Integritas checksum SHA-256 gagal untuk '{filename}'.")
+    return _RestrictedUnpickler(io.BytesIO(raw_bytes)).load()
 
 
 # True lazy-loaded model & ML module state guarded by reentrant lock
@@ -447,6 +608,34 @@ df: Optional[pd.DataFrame] = None
 tfidf_matrix: Optional[csr_matrix] = None
 tfidf_vectorizer: Optional[TfidfVectorizer] = None
 indices: Optional[pd.Series] = None
+_title_search_entries: Optional[Tuple[Tuple[str, str, int, Tuple[str, ...]], ...]] = None
+_title_entries_by_len: Optional[Dict[int, Tuple[Tuple[str, str, int, Tuple[str, ...]], ...]]] = None
+_title_index_df_id: Optional[int] = None
+
+
+def _build_title_search_index(df_target: pd.DataFrame) -> None:
+    """Precompute lowercase titles, lengths, and word tokens once after lazy model load."""
+    global _title_search_entries, _title_entries_by_len, _title_index_df_id
+    entries: List[Tuple[str, str, int, Tuple[str, ...]]] = []
+    buckets: Dict[int, List[Tuple[str, str, int, Tuple[str, ...]]]] = {}
+    seen_names: set = set()
+    for raw_name in df_target['name'].dropna():
+        name = str(raw_name)
+        if name in seen_names:
+            continue
+        seen_names.add(name)
+        name_lower = name.lower()
+        n_len = len(name_lower)
+        words = tuple(re.findall(r'\w+', name_lower))
+        entry = (name, name_lower, n_len, words)
+        entries.append(entry)
+        buckets.setdefault(n_len, []).append(entry)
+    _title_search_entries = tuple(entries)
+    _title_entries_by_len = {length: tuple(items) for length, items in buckets.items()}
+    _title_index_df_id = id(df_target)
+    _cached_compute_recommendations.cache_clear()
+    _cached_fuzzy_not_found.cache_clear()
+    _cached_search_suggestions.cache_clear()
 
 
 def load_model_artifacts(
@@ -517,6 +706,7 @@ def ensure_models_loaded(base_dir: str = BASE_DIR) -> bool:
             tfidf_matrix = loaded_matrix
             tfidf_vectorizer = loaded_vec
             indices = loaded_indices
+            _build_title_search_index(loaded_df)
             _models_loaded = True
             return True
         return False
@@ -684,41 +874,71 @@ def fuzzy_find_closest_titles(
     if df_target is None or not query:
         return []
 
-    query_lower = query.lower().strip()
+    query_lower = query.lower().strip()[:50]
     q_len = len(query_lower)
     if q_len == 0:
         return []
 
     q_words = [w for w in re.findall(r'\w+', query_lower) if len(w) >= 2]
+    q_word_count = len(q_words)
+    check_words = 2 <= q_word_count <= 6
+    max_allowed_word_dist = sum(1 if len(qw) <= 4 else 2 for qw in q_words) if check_words else 0
 
     if q_len <= 3:
         max_distance = 1
     elif q_len <= 6:
         max_distance = 2
     else:
-        max_distance = max(2, int(q_len * max_distance_ratio))
+        max_distance = min(12, max(2, int(q_len * max_distance_ratio)))
+
+    max_len_diff = max(max_distance + 3, int(q_len * 0.5))
+    min_target_len = max(1, q_len - max_len_diff)
+    max_target_len = q_len + max_len_diff
 
     candidates: List[Tuple[str, int]] = []
-    for name in df_target['name'].dropna().unique():
-        name_lower = name.lower()
-        n_len = len(name_lower)
+    if _title_entries_by_len is not None and _title_index_df_id == id(df_target):
+        for bucket_len in range(min_target_len, max_target_len + 1):
+            bucket = _title_entries_by_len.get(bucket_len)
+            if not bucket:
+                continue
+            for name, name_lower, _, n_words in bucket:
+                dist = Levenshtein.distance(query_lower, name_lower, score_cutoff=max_distance)
+                if dist <= max_distance:
+                    candidates.append((name, dist))
+                    continue
+                if check_words and len(n_words) == q_word_count:
+                    total_word_dist = 0
+                    for qw, nw in zip(q_words, n_words):
+                        remaining = max_allowed_word_dist - total_word_dist
+                        total_word_dist += Levenshtein.distance(qw, nw, score_cutoff=remaining)
+                        if total_word_dist > max_allowed_word_dist:
+                            break
+                    else:
+                        candidates.append((name, total_word_dist))
+    else:
+        for raw_name in df_target['name'].dropna().unique():
+            name = str(raw_name)
+            name_lower = name.lower()
+            n_len = len(name_lower)
+            if n_len < min_target_len or n_len > max_target_len:
+                continue
 
-        if abs(n_len - q_len) > max(max_distance + 3, int(q_len * 0.5)):
-            continue
+            dist = Levenshtein.distance(query_lower, name_lower, score_cutoff=max_distance)
+            if dist <= max_distance:
+                candidates.append((name, dist))
+                continue
 
-        dist = Levenshtein.distance(query_lower, name_lower)
-        if dist <= max_distance:
-            candidates.append((name, dist))
-            continue
-
-        if q_words and len(q_words) > 1:
-            n_words = re.findall(r'\w+', name_lower)
-            if len(n_words) == len(q_words):
-                word_dists = [Levenshtein.distance(qw, nw) for qw, nw in zip(q_words, n_words)]
-                total_word_dist = sum(word_dists)
-                max_allowed_word_dist = sum(1 if len(qw) <= 4 else 2 for qw in q_words)
-                if total_word_dist <= max_allowed_word_dist:
-                    candidates.append((name, total_word_dist))
+            if check_words:
+                n_words = re.findall(r'\w+', name_lower)
+                if len(n_words) == q_word_count:
+                    total_word_dist = 0
+                    for qw, nw in zip(q_words, n_words):
+                        remaining = max_allowed_word_dist - total_word_dist
+                        total_word_dist += Levenshtein.distance(qw, nw, score_cutoff=remaining)
+                        if total_word_dist > max_allowed_word_dist:
+                            break
+                    else:
+                        candidates.append((name, total_word_dist))
 
     candidates.sort(key=lambda x: (x[1], abs(len(x[0]) - q_len)))
 
@@ -1129,36 +1349,21 @@ def _apply_tight_cluster_flags(recommendations: List[Dict[str, Any]]) -> None:
         )
 
 
+@lru_cache(maxsize=128)
+def _cached_fuzzy_not_found(query_clean: str) -> Tuple[str, ...]:
+    """Cache fuzzy suggestions separately so 404 misses never evict valid recommendation cache slots."""
+    return tuple(fuzzy_find_closest_titles(query_clean, df, limit=5))
+
+
 @lru_cache(maxsize=256)
-def _cached_get_recommendations(
-    query_clean: str,
+def _cached_compute_recommendations(
+    target_pos: int,
     top_n: int = 12
-) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-    """Internal cached recommendation engine with tie-breaking and diversification.
-
-    Args:
-        query_clean (str): Normalized lowercase title query.
-        top_n (int, optional): Number of recommendations to retrieve. Defaults to 12.
-
-    Returns:
-        Tuple[Optional[Dict[str, Any]], Optional[str]]:
-            Tuple containing recommendation result payload (or None on failure)
-            and error message string (or None on success).
-    """
+) -> Dict[str, Any]:
+    """Compute and cache recommendations strictly for valid resolved target_pos indices."""
     t0 = time.time()
-
-    target_pos, corrected_from, fuzzy_suggestions = _resolve_target_game_pos(
-        query_clean, df, indices
-    )
-    if target_pos is None:
-        return {
-            'error_type': 'not_found',
-            'fuzzy_suggestions': fuzzy_suggestions
-        }, f"Game '{query_clean}' tidak ditemukan dalam sistem kami."
-
     target_row = df.iloc[target_pos]
     game_target_name = normalize_text_field(target_row.get('name', ''), '')
-    t_match_dur = time.time() - t0
 
     candidates, t_cosine_dur, t_sparse_dur, t_sort_dur = _rank_recommendation_candidates(
         target_pos, df, tfidf_matrix, max_candidates=100
@@ -1197,15 +1402,15 @@ def _cached_get_recommendations(
     target_data = _build_target_game_payload(target_row)
     t_end = time.time()
 
-    # Latency profiling log
+    # Latency profiling log with sanitized target name to prevent log forging
     try:
-        print(f"\n=== PROFILING RESULTS FOR '{query_clean}' (top_n={top_n}) ===")
-        print(f"1. Target Search Match : {t_match_dur*1000:.2f} ms")
-        print(f"2. Cosine Similarity   : {t_cosine_dur*1000:.2f} ms")
-        print(f"3. Soft Penalty Vector : {t_sparse_dur*1000:.2f} ms")
-        print(f"4. Sorting Candidates  : {t_sort_dur*1000:.2f} ms")
-        print(f"5. Levenshtein Loop    : {t_lev_sum*1000:.2f} ms")
-        print(f"6. XAI Extraction      : {t_xai_sum*1000:.2f} ms")
+        safe_log_title = re.sub(r'[\r\n\x00-\x1f\x7f-\x9f]+', ' ', game_target_name)
+        print(f"\n=== PROFILING RESULTS FOR {safe_log_title!r} (top_n={top_n}) ===")
+        print(f"1. Cosine Similarity   : {t_cosine_dur*1000:.2f} ms")
+        print(f"2. Soft Penalty Vector : {t_sparse_dur*1000:.2f} ms")
+        print(f"3. Sorting Candidates  : {t_sort_dur*1000:.2f} ms")
+        print(f"4. Levenshtein Loop    : {t_lev_sum*1000:.2f} ms")
+        print(f"5. XAI Extraction      : {t_xai_sum*1000:.2f} ms")
         print(f"TOTAL EXCLUSIVELY      : {(t_end - t0)*1000:.2f} ms\n")
     except Exception:
         pass
@@ -1213,6 +1418,49 @@ def _cached_get_recommendations(
     return {
         'target_game': target_data,
         'recommendations': accepted_recommendations,
+    }
+
+
+def _cached_get_recommendations(
+    query_clean: str,
+    top_n: int = 12
+) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
+    """Resolve query and retrieve cached recommendations without letting 404 misses evict valid entries."""
+    target_pos = _find_exact_match_pos(query_clean, df, indices)
+    corrected_from: Optional[str] = None
+    fuzzy_suggestions: List[str] = []
+
+    if target_pos is None:
+        sub_matches = _rank_substring_matches(df, query_clean)
+        if not sub_matches.empty:
+            target_pos = int(df.index.get_loc(sub_matches.index[0]))
+        else:
+            closest_candidates = list(_cached_fuzzy_not_found(query_clean))
+            if closest_candidates:
+                best_match = closest_candidates[0]
+                dist = Levenshtein.distance(query_clean, best_match.lower())
+                if dist <= (2 if len(query_clean) >= 5 else 1):
+                    corrected_pos = _find_exact_match_pos(best_match.lower(), df, indices)
+                    if corrected_pos is None:
+                        corrected_sub = _rank_substring_matches(df, best_match.lower())
+                        if not corrected_sub.empty:
+                            corrected_pos = int(df.index.get_loc(corrected_sub.index[0]))
+                    if corrected_pos is not None:
+                        target_pos = corrected_pos
+                        corrected_from = query_clean
+                if target_pos is None:
+                    fuzzy_suggestions = closest_candidates
+
+    if target_pos is None:
+        return {
+            'error_type': 'not_found',
+            'fuzzy_suggestions': fuzzy_suggestions
+        }, f"Game '{query_clean}' tidak ditemukan dalam sistem kami."
+
+    base_payload = _cached_compute_recommendations(target_pos, top_n)
+    return {
+        'target_game': base_payload['target_game'],
+        'recommendations': base_payload['recommendations'],
         'corrected_from': corrected_from
     }, None
 
@@ -1238,7 +1486,7 @@ def get_recommendations_data(
 
 
 @app.route('/', methods=['GET', 'POST'])
-@limiter.limit("30 per minute")
+@limiter.limit("30 per minute", override_defaults=False)
 def home() -> Union[Response, str, Tuple[str, int]]:
     """Handle home page rendering and recommendation queries via GET or POST.
 
@@ -1299,7 +1547,7 @@ def home() -> Union[Response, str, Tuple[str, int]]:
     )
     if status_code != 200:
         return rendered, status_code
-    if request.method == 'GET' and not request.args:
+    if request.method in ('GET', 'HEAD') and not request.args:
         response = make_response(rendered)
         response.headers['Cache-Control'] = 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400'
         return response
@@ -1315,7 +1563,10 @@ def robots_txt() -> Tuple[str, int, Dict[str, str]]:
     """
     base_url = re.sub(r'[\r\n]', '', _get_safe_base_url())
     content = f"User-agent: *\nAllow: /\nSitemap: {base_url}/sitemap.xml\n"
-    return content, 200, {'Content-Type': 'text/plain; charset=utf-8'}
+    return content, 200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+    }
 
 
 @app.route('/sitemap.xml', methods=['GET'])
@@ -1334,11 +1585,32 @@ def sitemap_xml() -> Tuple[str, int, Dict[str, str]]:
     <priority>1.0</priority>
   </url>
 </urlset>"""
-    return xml_content, 200, {'Content-Type': 'application/xml; charset=utf-8'}
+    return xml_content, 200, {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+    }
+
+
+@lru_cache(maxsize=256)
+def _cached_search_suggestions(query: str) -> Tuple[str, ...]:
+    """Return cached autocomplete matches using precomputed title index with fuzzy fallback."""
+    matches: List[str] = []
+    if _title_search_entries is not None and _title_index_df_id == id(df):
+        for name, name_lower, _, _ in _title_search_entries:
+            if query in name_lower:
+                matches.append(name)
+                if len(matches) >= 7:
+                    break
+    elif df is not None:
+        matches = df[df['name'].fillna('').str.lower().str.contains(query, regex=False, na=False)]['name'].head(7).tolist()
+
+    if not matches and df is not None:
+        matches = fuzzy_find_closest_titles(query, df, limit=7)
+    return tuple(matches)
 
 
 @app.route('/api/search-suggestions', methods=['GET'])
-@limiter.limit("60 per minute")
+@limiter.limit("60 per minute", override_defaults=False)
 def api_search_titles() -> Union[Response, Tuple[Response, int]]:
     """Provide title suggestions for frontend search autocomplete.
 
@@ -1357,15 +1629,37 @@ def api_search_titles() -> Union[Response, Tuple[Response, int]]:
             'message': 'Layanan rekomendasi sedang tidak tersedia karena model belum dapat dimuat.'
         }), 503
 
-    matches = df[df['name'].fillna('').str.lower().str.contains(query, regex=False, na=False)]['name'].head(7).tolist()
-    if not matches:
-        matches = fuzzy_find_closest_titles(query, df, limit=7)
+    return jsonify(list(_cached_search_suggestions(query)))
 
-    return jsonify(matches)
+
+def _has_excessive_json_depth(raw_bytes: bytes, max_depth: int = 10) -> bool:
+    """Reject deeply nested JSON containers before json.loads() to prevent RecursionError DoS."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for byte in raw_bytes:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif byte == 92:  # '\\'
+                escaped = True
+            elif byte == 34:  # '"'
+                in_string = False
+            continue
+        if byte == 34:  # '"'
+            in_string = True
+        elif byte in (123, 91):  # '{' or '['
+            depth += 1
+            if depth > max_depth:
+                return True
+        elif byte in (125, 93):  # '}' or ']'
+            if depth > 0:
+                depth -= 1
+    return False
 
 
 @app.route('/api/recommend', methods=['GET', 'POST'])
-@limiter.limit("30 per minute")
+@limiter.limit("30 per minute", override_defaults=False)
 def api_recommend() -> Tuple[Response, int]:
     """REST API endpoint returning structured game recommendations and XAI metrics in JSON.
 
@@ -1375,18 +1669,29 @@ def api_recommend() -> Tuple[Response, int]:
         Tuple[Response, int]: JSON response payload accompanied by appropriate HTTP status code.
     """
     if request.method == 'POST':
-        if request.is_json:
+        if request.mimetype != 'application/json':
+            return jsonify({
+                'status': 'error',
+                'message': 'Header Content-Type harus berupa application/json.'
+            }), 415
+        raw_body = request.get_data(cache=True)
+        if not raw_body or _has_excessive_json_depth(raw_body, max_depth=10):
+            return jsonify({
+                'status': 'error',
+                'message': 'Payload JSON tidak valid atau terlalu dalam.'
+            }), 400
+        try:
             raw_json = request.get_json(silent=True)
-            if raw_json is None or not isinstance(raw_json, dict):
-                return jsonify({
-                    'status': 'error',
-                    'message': 'Payload JSON tidak valid atau harus berupa objek (JSON object).'
-                }), 400
-            data = raw_json
-        else:
-            data = {}
-        game_title = data.get('game_title') if 'game_title' in data else request.form.get('game_title', '')
-        raw_top_n = data.get('top_n') if 'top_n' in data else request.form.get('top_n')
+        except (ValueError, RecursionError, UnicodeDecodeError):
+            raw_json = None
+        if raw_json is None or not isinstance(raw_json, dict):
+            return jsonify({
+                'status': 'error',
+                'message': 'Payload JSON tidak valid atau harus berupa objek (JSON object).'
+            }), 400
+        data = raw_json
+        game_title = data.get('game_title', '')
+        raw_top_n = data.get('top_n')
     else:
         game_title = request.args.get('q') or request.args.get('game_title', '')
         raw_top_n = request.args.get('top_n')
@@ -1462,6 +1767,37 @@ def internal_error_handler(e: Any) -> Tuple[Union[Response, str], int]:
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Terjadi kesalahan internal peladen.'}), 500
     return render_template('index.html', error="Terjadi kesalahan internal peladen saat mengolah rekomendasi."), 500
+
+
+@app.errorhandler(405)
+def method_not_allowed_handler(e: Any) -> Tuple[Union[Response, str], int]:
+    """Handle unsupported HTTP methods without leaking default Werkzeug HTML."""
+    if request.path.startswith('/api/'):
+        return jsonify({'status': 'error', 'message': 'Metode HTTP tidak diizinkan untuk endpoint ini.'}), 405
+    return render_template('index.html', error="Metode HTTP tidak diizinkan."), 405
+
+
+@app.errorhandler(415)
+def unsupported_media_type_handler(e: Any) -> Tuple[Union[Response, str], int]:
+    """Handle unsupported Content-Type payloads cleanly."""
+    if request.path.startswith('/api/'):
+        return jsonify({'status': 'error', 'message': 'Tipe konten permintaan tidak didukung.'}), 415
+    return render_template('index.html', error="Tipe konten permintaan tidak didukung."), 415
+
+
+@app.errorhandler(503)
+def service_unavailable_handler(e: Any) -> Tuple[Union[Response, str], int]:
+    """Handle service unavailable responses without exposing server internals."""
+    if request.path.startswith('/api/'):
+        return jsonify({
+            'status': 'error',
+            'message': 'Layanan rekomendasi sedang tidak tersedia sementara.'
+        }), 503
+    return render_template(
+        'index.html',
+        error="Layanan rekomendasi sedang tidak tersedia sementara.",
+        error_type='model_unavailable'
+    ), 503
 
 
 @app.errorhandler(404)

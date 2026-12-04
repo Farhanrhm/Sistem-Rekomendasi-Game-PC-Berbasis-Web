@@ -2,13 +2,84 @@
  * LevelFind — PC Game Recommendation System JS Application Code
  */
 
+// SAFE STORAGE & VALIDATION HELPERS
+const hasOwn = (obj, key) => obj !== null && obj !== undefined && Object.prototype.hasOwnProperty.call(obj, key);
+
+function safeStorageGet(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
+}
+
+function safeStorageSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+    } catch (e) {
+        // Ignore storage errors in restricted browser modes
+    }
+}
+
+function safeStorageRemove(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch (e) {
+        // Ignore storage errors in restricted browser modes
+    }
+}
+
+function normalizeLang(lang) {
+    return lang === 'en' ? 'en' : 'id';
+}
+
+const TRUSTED_STEAM_IMAGE_HOSTS = {
+    'cdn.akamai.steamstatic.com': true,
+    'shared.akamai.steamstatic.com': true,
+    'shared.cloudflare.steamstatic.com': true,
+    'shared.fastly.steamstatic.com': true,
+    'avatars.steamstatic.com': true
+};
+const SAFE_IMAGE_URL_RE = /^[A-Za-z0-9._~:/?#[\]@!$&*+,=%-]+$/;
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+
+function isPositiveIntId(val) {
+    return typeof val === 'string' && POSITIVE_INT_RE.test(val.trim());
+}
+
+function isSafeSteamImageUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return false;
+    const trimmed = rawUrl.trim();
+    if (!trimmed || !SAFE_IMAGE_URL_RE.test(trimmed)) return false;
+    try {
+        const parsed = new URL(trimmed);
+        return (
+            parsed.protocol === 'https:' &&
+            parsed.port === '' &&
+            parsed.username === '' &&
+            parsed.password === '' &&
+            parsed.pathname.startsWith('/') &&
+            hasOwn(TRUSTED_STEAM_IMAGE_HOSTS, parsed.hostname.toLowerCase())
+        );
+    } catch (e) {
+        return false;
+    }
+}
+
+function getI18nValue(lang, key) {
+    const safeLang = normalizeLang(lang);
+    const dict = hasOwn(i18nDict, safeLang) ? i18nDict[safeLang] : null;
+    return dict && hasOwn(dict, key) ? dict[key] : null;
+}
+
 // 1. STATE TERPUSAT (SINGLE SOURCE OF TRUTH)
-let currentLang = localStorage.getItem('lf-lang') || 'id';
+let currentLang = normalizeLang(safeStorageGet('lf-lang'));
 
 function setLang(lang, animate = false, isInitialLoad = false) {
-    currentLang = lang;
-    localStorage.setItem('lf-lang', lang);
-    document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'id');
+    const safeLang = normalizeLang(lang);
+    currentLang = safeLang;
+    safeStorageSet('lf-lang', safeLang);
+    document.documentElement.setAttribute('lang', safeLang);
 
     const $langBtn = $('#lang-btn');
     const $langLabel = $('#lang-label');
@@ -17,12 +88,12 @@ function setLang(lang, animate = false, isInitialLoad = false) {
         $langBtn.addClass('rotating');
         $langLabel.addClass('flip');
         setTimeout(() => {
-            $langLabel.text(lang.toUpperCase());
+            $langLabel.text(safeLang.toUpperCase());
             $langLabel.removeClass('flip');
             $langBtn.removeClass('rotating');
         }, 200);
     } else {
-        $langLabel.text(lang.toUpperCase());
+        $langLabel.text(safeLang.toUpperCase());
     }
 
     const $i18nElements = $('[data-i18n]');
@@ -35,18 +106,18 @@ function setLang(lang, animate = false, isInitialLoad = false) {
         $xaiCards.find('.xai-text').addClass('i18n-transition i18n-fade-out');
 
         setTimeout(() => {
-            updateDOMText(lang, false);
+            updateDOMText(safeLang, false);
             $i18nElements.removeClass('i18n-fade-out');
             $placeholders.removeClass('placeholder-fade');
             $xaiCards.find('.xai-text').removeClass('i18n-fade-out');
         }, 200);
     } else {
-        if (isInitialLoad && lang === 'id') {
+        if (isInitialLoad && safeLang === 'id') {
             $i18nElements.not('[data-i18n="hero-title"], [data-i18n="hero-sub"]').addClass('i18n-transition');
         } else {
             $i18nElements.addClass('i18n-transition');
         }
-        updateDOMText(lang, isInitialLoad);
+        updateDOMText(safeLang, isInitialLoad);
     }
 }
 
@@ -286,10 +357,12 @@ function formatNumber(num, lang) {
 }
 
 function updateDOMText(lang, isInitialLoad = false) {
+    const safeLang = normalizeLang(lang);
+
     $('[data-num]').each(function() {
         let rawNum = $(this).attr('data-num');
         if (rawNum) {
-            let formatted = formatNumber(rawNum, lang);
+            let formatted = formatNumber(rawNum, safeLang);
             if ($(this).hasClass('review-count-span')) {
                 $(this).text(`(${formatted} reviews)`);
             } else {
@@ -301,51 +374,55 @@ function updateDOMText(lang, isInitialLoad = false) {
     $('[data-i18n]').each(function() {
         let key = $(this).attr('data-i18n');
         // Preserve server-rendered Indonesian hero nodes on initial load to avoid resetting LCP
-        if (isInitialLoad && lang === 'id' && (key === 'hero-title' || key === 'hero-sub')) {
+        if (isInitialLoad && safeLang === 'id' && (key === 'hero-title' || key === 'hero-sub')) {
             return;
         }
-        if (i18nDict[lang] && i18nDict[lang][key]) {
-            $(this).html(i18nDict[lang][key]);
+        const translated = getI18nValue(safeLang, key);
+        if (translated !== null) {
+            $(this).html(translated);
         }
     });
 
     $('[data-i18n-title]').each(function() {
         const key = $(this).attr('data-i18n-title');
-        if (i18nDict[lang] && i18nDict[lang][key]) {
-            $(this).attr('title', i18nDict[lang][key]);
+        const translated = getI18nValue(safeLang, key);
+        if (translated !== null) {
+            $(this).attr('title', translated);
         }
     });
 
     $('[data-i18n-aria-label]').each(function() {
         const key = $(this).attr('data-i18n-aria-label');
-        if (i18nDict[lang] && i18nDict[lang][key]) {
-            $(this).attr('aria-label', i18nDict[lang][key]);
+        const translated = getI18nValue(safeLang, key);
+        if (translated !== null) {
+            $(this).attr('aria-label', translated);
         }
     });
 
     // Update history clear button text if exists
-    let clearText = lang === 'en' ? 'Clear' : 'Hapus';
+    let clearText = safeLang === 'en' ? 'Clear' : 'Hapus';
     $('.hist-clear-text').text(clearText);
 
     $('[data-i18n-placeholder]').each(function() {
         let key = $(this).attr('data-i18n-placeholder') || $(this).data('i18n-placeholder');
-        if (i18nDict[lang] && i18nDict[lang][key]) {
-            let val = i18nDict[lang][key];
+        const val = getI18nValue(safeLang, key);
+        if (val !== null) {
             $(this).attr('placeholder', val);
             this.placeholder = val;
         }
     });
 
     const miniInput = document.querySelector('#mini-search input');
-    if (miniInput && i18nDict[lang] && i18nDict[lang]['mini-search-placeholder']) {
-        miniInput.placeholder = i18nDict[lang]['mini-search-placeholder'];
-        miniInput.setAttribute('placeholder', i18nDict[lang]['mini-search-placeholder']);
+    const miniPlaceholder = getI18nValue(safeLang, 'mini-search-placeholder');
+    if (miniInput && miniPlaceholder !== null) {
+        miniInput.placeholder = miniPlaceholder;
+        miniInput.setAttribute('placeholder', miniPlaceholder);
     }
 
     const $errorMsg = $('.error-msg');
     if ($errorMsg.length > 0 && $errorMsg.attr('data-error-type') !== 'model_unavailable') {
         let gameName = $errorMsg.attr('data-search-query') || '';
-        let templateStr = i18nDict[lang]['error-not-found'];
+        let templateStr = getI18nValue(safeLang, 'error-not-found');
         if (templateStr && gameName) {
             let translatedError = templateStr.replace('{game_name}', gameName);
             $errorMsg.find('.error-text').text(translatedError);
@@ -356,7 +433,7 @@ function updateDOMText(lang, isInitialLoad = false) {
     if ($autocorrectNotice.length > 0) {
         let actual = $autocorrectNotice.attr('data-actual') || '';
         let query = $autocorrectNotice.attr('data-query') || '';
-        let tpl = i18nDict[lang]['autocorrect-notice'];
+        let tpl = getI18nValue(safeLang, 'autocorrect-notice');
         if (tpl && actual && query) {
             let translatedNotice = tpl.replace('{actual}', actual).replace('{query}', query);
             $autocorrectNotice.text(translatedNotice);
@@ -374,15 +451,15 @@ function updateDOMText(lang, isInitialLoad = false) {
 
         let normalizedFeatures = normalizeTopFeaturesList(parsedFeatures);
         if (normalizedFeatures.length > 0) {
-            let xaiText = generateXaiText(normalizedFeatures, lang);
+            let xaiText = generateXaiText(normalizedFeatures, safeLang);
             card.find('.xai-text').text(xaiText);
             card.attr('data-dynamic-text', xaiText);
         } else {
             let expId = card.attr('data-exp-id');
             let expEn = card.attr('data-exp-en');
-            if (lang === 'en' && expEn) {
+            if (safeLang === 'en' && expEn) {
                 card.find('.xai-text').text(expEn);
-            } else if (lang === 'id' && expId) {
+            } else if (safeLang === 'id' && expId) {
                 card.find('.xai-text').text(expId);
             }
         }
@@ -390,16 +467,16 @@ function updateDOMText(lang, isInitialLoad = false) {
 
     let remainingCards = $('.extra-card:hidden').length;
     if (remainingCards > 0) {
-        let btnText = (lang === 'en') ? `Load More (${remainingCards} Games)` : `Tampilkan Lebih Banyak (${remainingCards} Game)`;
+        let btnText = (safeLang === 'en') ? `Load More (${remainingCards} Games)` : `Tampilkan Lebih Banyak (${remainingCards} Game)`;
         $('[data-i18n="load-more-btn"]').text(btnText);
     }
 
     $('.badge-tight-cluster').each(function() {
-        let titleText = (lang === 'en') ? $(this).data('title-en') : $(this).data('title-id');
+        let titleText = (safeLang === 'en') ? $(this).data('title-en') : $(this).data('title-id');
         $(this).attr('title', titleText);
     });
 
-    if (lang === 'id') {
+    if (safeLang === 'id') {
         $('.spotlight-synopsis-notice, .spotlight-main-synopsis-notice').show();
         let modalDesc = $('#gmodal-desc').text().trim();
         let isFallback = $('#gmodal-desc').find('[data-i18n="fallback_desc"]').length > 0;
@@ -418,9 +495,9 @@ function updateDOMText(lang, isInitialLoad = false) {
         let textSpan = activeToggleBtn.find('.toggle-text');
         let hiddenCount = extraContainer.attr('data-hidden-count');
         if (extraContainer.is(':visible')) {
-            textSpan.text(lang === 'en' ? 'Show Less' : 'Sembunyikan');
+            textSpan.text(safeLang === 'en' ? 'Show Less' : 'Sembunyikan');
         } else {
-            textSpan.text(lang === 'en' ? `Show All (${hiddenCount} more)` : `Tampilkan Semua (${hiddenCount} lainnya)`);
+            textSpan.text(safeLang === 'en' ? `Show All (${hiddenCount} more)` : `Tampilkan Semua (${hiddenCount} lainnya)`);
         }
     }
 }
@@ -524,7 +601,11 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
             li.className = "custom-autocomplete-item";
             li.setAttribute("role", "option");
             li.setAttribute("aria-selected", "false");
-            li.textContent = typeof item === 'object' ? item.label || item.value : item;
+            const labelText = (item !== null && typeof item === 'object')
+                ? String(item.label || item.value || '')
+                : String(item ?? '');
+            if (!labelText.trim()) return;
+            li.textContent = labelText;
             li.addEventListener("click", () => {
                 submitSelectedTitle(li.textContent.trim());
             });
@@ -691,10 +772,10 @@ $(document).ready(function() {
         var isLight = html.getAttribute("data-theme") === "light";
         if (isLight) {
             html.removeAttribute("data-theme");
-            localStorage.setItem("lf-theme", "dark");
+            safeStorageSet("lf-theme", "dark");
         } else {
             html.setAttribute("data-theme", "light");
-            localStorage.setItem("lf-theme", "light");
+            safeStorageSet("lf-theme", "light");
         }
 
         setTimeout(() => {
@@ -716,51 +797,103 @@ $(document).ready(function() {
     triggerStaggeredFadeIn();
 
     // 3. SEARCH HISTORY (LocalStorage - HELPER TERPUSAT & MAX 4 CHIPS)
+    function readSearchHistory() {
+        const raw = safeStorageGet('lf-history');
+        if (!raw) return [];
+        try {
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            const seen = new Set();
+            const cleaned = [];
+            for (const entry of parsed) {
+                if (typeof entry !== 'string') continue;
+                const trimmed = entry.trim().slice(0, 100);
+                if (!trimmed) continue;
+                const lowerKey = trimmed.toLowerCase();
+                if (!seen.has(lowerKey)) {
+                    seen.add(lowerKey);
+                    cleaned.push(trimmed);
+                    if (cleaned.length >= 5) break;
+                }
+            }
+            return cleaned;
+        } catch (e) {
+            return [];
+        }
+    }
+
     function saveSearchHistory(query) {
         if (!query || typeof query !== "string") return;
-        query = query.trim();
+        query = query.trim().slice(0, 100);
         if (query === "") return;
-        let history = JSON.parse(localStorage.getItem('lf-history')) || [];
+        let history = readSearchHistory();
         history = history.filter(item => item.toLowerCase() !== query.toLowerCase());
         history.unshift(query);
         if (history.length > 5) history.pop();
-        localStorage.setItem('lf-history', JSON.stringify(history));
+        safeStorageSet('lf-history', JSON.stringify(history));
     }
     window.saveSearchHistory = saveSearchHistory;
 
     function renderHistory() {
-        let history = JSON.parse(localStorage.getItem('lf-history')) || [];
-        let historyContainer = $("#search-history");
-        historyContainer.find('.hist-chip-group, .hist-clear-all').remove(); 
+        const history = readSearchHistory();
+        const historyContainer = $("#search-history");
+        const containerEl = historyContainer[0];
+        if (!containerEl) return;
 
-        if(history.length === 0) {
+        historyContainer.find('.hist-chip-group, .hist-clear-all').remove();
+
+        if (history.length === 0) {
             historyContainer.addClass("is-empty").hide();
             return;
         }
         historyContainer.removeClass("is-empty").css("display", "flex");
 
-        let visibleHistory = history.slice(0, 4);
+        const visibleHistory = history.slice(0, 4);
         visibleHistory.forEach(item => {
-            let safeTitle = escapeHtml(item);
-            let chip = $(`
-                <div class="hist-chip-group">
-                    <a href="/?q=${encodeURIComponent(item)}" class="hist-chip-link" title="${safeTitle}">${safeTitle}</a>
-                    <button type="button" class="hist-chip-del" data-query="${escapeHtml(item)}" title="Hapus dari riwayat" aria-label="Hapus ${safeTitle}">&times;</button>
-                </div>
-            `);
-            historyContainer.append(chip);
+            const group = document.createElement('div');
+            group.className = 'hist-chip-group';
+
+            const link = document.createElement('a');
+            link.href = `/?q=${encodeURIComponent(item)}`;
+            link.className = 'hist-chip-link';
+            link.title = item;
+            link.textContent = item;
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'hist-chip-del';
+            delBtn.setAttribute('data-query', item);
+            delBtn.title = 'Hapus dari riwayat';
+            delBtn.setAttribute('aria-label', `Hapus ${item}`);
+            delBtn.textContent = '\u00d7';
+
+            group.appendChild(link);
+            group.appendChild(delBtn);
+            containerEl.appendChild(group);
         });
 
         // Tombol bersihkan semua riwayat
-        let currentLang = localStorage.getItem('lf-lang') || 'id';
-        let clearText = currentLang === 'en' ? 'Clear' : 'Hapus';
-        let clearBtn = $(`
-            <button type="button" class="hist-clear-all" title="Bersihkan semua riwayat pencarian" aria-label="Bersihkan semua riwayat">
-                <i class="fas fa-trash-alt" style="font-size: 0.65rem;"></i>
-                <span class="hist-clear-text">${clearText}</span>
-            </button>
-        `);
-        historyContainer.append(clearBtn);
+        const activeLang = normalizeLang(safeStorageGet('lf-lang') || currentLang);
+        const clearText = activeLang === 'en' ? 'Clear' : 'Hapus';
+
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'hist-clear-all';
+        clearBtn.title = 'Bersihkan semua riwayat pencarian';
+        clearBtn.setAttribute('aria-label', 'Bersihkan semua riwayat');
+
+        const trashIcon = document.createElement('i');
+        trashIcon.className = 'fas fa-trash-alt';
+        trashIcon.style.fontSize = '0.65rem';
+        trashIcon.setAttribute('aria-hidden', 'true');
+
+        const clearSpan = document.createElement('span');
+        clearSpan.className = 'hist-clear-text';
+        clearSpan.textContent = clearText;
+
+        clearBtn.appendChild(trashIcon);
+        clearBtn.appendChild(clearSpan);
+        containerEl.appendChild(clearBtn);
     }
     renderHistory();
 
@@ -768,10 +901,9 @@ $(document).ready(function() {
     $(document).on('click', '.hist-chip-del', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        let targetQuery = $(this).attr('data-query');
-        let history = JSON.parse(localStorage.getItem('lf-history')) || [];
-        history = history.filter(item => item.toLowerCase() !== targetQuery.toLowerCase());
-        localStorage.setItem('lf-history', JSON.stringify(history));
+        const targetQuery = $(this).attr('data-query') || '';
+        const history = readSearchHistory().filter(item => item.toLowerCase() !== targetQuery.toLowerCase());
+        safeStorageSet('lf-history', JSON.stringify(history));
         renderHistory();
     });
 
@@ -779,7 +911,7 @@ $(document).ready(function() {
     $(document).on('click', '.hist-clear-all', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        localStorage.removeItem('lf-history');
+        safeStorageRemove('lf-history');
         renderHistory();
     });
 
@@ -941,7 +1073,8 @@ $(document).ready(function() {
             saveSearchHistory(query);
 
             let $topNInput = $form.find('select[name="top_n"], input[name="top_n"]').first();
-            let topNVal = parseInt($topNInput.val(), 10) || parseInt($("#top_n_select").val(), 10) || 12;
+            let rawTopN = parseInt($topNInput.val(), 10) || parseInt($("#top_n_select").val(), 10) || 12;
+            let topNVal = Math.min(Math.max(Number.isFinite(rawTopN) ? rawTopN : 12, 1), 24);
 
             $(".container").fadeOut(180, function() {
                 let skeletonCardHtml = `
@@ -1433,14 +1566,26 @@ $(document).ready(function() {
         let matchInfo = getMatchTier(simPct);
 
         const gmodalImg = document.getElementById('gmodal-img');
+        const safeAppId = isPositiveIntId(appid) ? appid.trim() : '';
+        const safeFallbackUrl = safeAppId
+            ? `https://cdn.akamai.steamstatic.com/steam/apps/${safeAppId}/capsule_616x353.jpg`
+            : '';
+        const safePrimaryUrl = isSafeSteamImageUrl(image)
+            ? image.trim()
+            : (safeAppId ? `https://cdn.akamai.steamstatic.com/steam/apps/${safeAppId}/header.jpg` : '');
+
         if (gmodalImg) {
             delete gmodalImg.dataset.fallbackApplied;
-            if (appid) {
-                gmodalImg.setAttribute('data-fallback-src', 'https://cdn.akamai.steamstatic.com/steam/apps/' + encodeURIComponent(appid) + '/capsule_616x353.jpg');
+            if (safeFallbackUrl) {
+                gmodalImg.setAttribute('data-fallback-src', safeFallbackUrl);
             } else {
                 gmodalImg.removeAttribute('data-fallback-src');
             }
-            gmodalImg.setAttribute('src', image);
+            if (safePrimaryUrl) {
+                gmodalImg.setAttribute('src', safePrimaryUrl);
+            } else {
+                gmodalImg.removeAttribute('src');
+            }
         }
         $('#gmodal-title').text(name);
         $('#gmodal-match').text(simPct + '%').attr('class', 'match-badge ' + matchInfo.badgeClass);
@@ -1471,9 +1616,9 @@ $(document).ready(function() {
             $('.gmodal-synopsis-notice').hide();
         } else {
             let highlightedDesc = escapeHtml(desc);
-            if (topFeatures && (topFeatures.genres || topFeatures.tags)) {
+            if (topFeatures && (Array.isArray(topFeatures.genres) || Array.isArray(topFeatures.tags))) {
                 let keywords = [];
-                if (topFeatures.genres) {
+                if (Array.isArray(topFeatures.genres)) {
                     topFeatures.genres.forEach(g => {
                         let rawName = (typeof g === 'object' && g !== null) ? (g.name || '') : String(g || '');
                         if (rawName.trim()) {
@@ -1481,7 +1626,7 @@ $(document).ready(function() {
                         }
                     });
                 }
-                if (topFeatures.tags) {
+                if (Array.isArray(topFeatures.tags)) {
                     topFeatures.tags.forEach(t => {
                         let rawName = (typeof t === 'object' && t !== null) ? (t.name || '') : String(t || '');
                         if (rawName.trim()) {
@@ -1492,9 +1637,13 @@ $(document).ready(function() {
                 if (keywords.length > 0) {
                     let regex = new RegExp(`\\b(${keywords.join('|')})\\b`, 'gi');
                     highlightedDesc = highlightedDesc.replace(regex, function(match, p1, offset, fullStr) {
-                        const before = offset > 0 ? fullStr[offset - 1] : '';
                         const after = fullStr[offset + match.length] || '';
-                        if (before === '&' && after === ';') return match;
+                        if (after === ';') {
+                            const prefix = fullStr.slice(Math.max(0, offset - 3), offset);
+                            if (prefix.endsWith('&') || prefix.endsWith('&#') || /&#x$/i.test(prefix)) {
+                                return match;
+                            }
+                        }
                         return `<span class="xai-highlight">${match}</span>`;
                     });
                 }
@@ -1506,7 +1655,10 @@ $(document).ready(function() {
                 $('.gmodal-synopsis-notice').hide();
             }
         }
-        $('#gmodal-steam').attr('href', 'https://store.steampowered.com/app/' + encodeURIComponent(appid));
+        $('#gmodal-steam').attr(
+            'href',
+            safeAppId ? `https://store.steampowered.com/app/${safeAppId}` : 'https://store.steampowered.com/'
+        );
 
         $('#gmodal-copy-link').attr('data-game-title', name);
 

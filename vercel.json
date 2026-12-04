@@ -10,7 +10,7 @@
       "use": "@vercel/python",
       "config": {
         "maxLambdaSize": "225mb",
-        "excludeFiles": "{build_model.py,merge_dataset.py,smart_scraper.py,update_reviews_db.py,dataset/**,models/*_old*,models/cosine_sim.pkl,tests/**,*.csv,*.ipynb}"
+        "excludeFiles": "{build_model.py,merge_dataset.py,smart_scraper.py,update_reviews_db.py,text_preprocessing.py,run_eval.py,dataset/**,models/*_old*,models/cosine_sim.pkl,tests/**,scratch/**,.agents/**,.claude/**,AGENTS.md,README.md,*.csv,*.ipynb,*.log,*.tmp,*.temp}"
       }
     }
   ],
@@ -20,9 +20,12 @@
       "dest": "/static/$1",
       "headers": {
         "Cache-Control": "public, max-age=604800",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
         "X-Content-Type-Options": "nosniff",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+        "Cross-Origin-Resource-Policy": "same-origin",
         "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
       }
     },
