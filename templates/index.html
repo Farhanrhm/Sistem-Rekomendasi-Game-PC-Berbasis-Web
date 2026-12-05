@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.24">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.26">
     <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.17"></script>
 
     {% if json_ld %}
@@ -36,7 +36,7 @@
     {% endif %}
 </head>
 <body>
-    {% macro render_rating(score, total_reviews=0, positive_reviews=0) %}
+    {% macro render_rating(score, total_reviews=0, positive_reviews=0, compact=False) %}
         {% set s = score|float %}
         {% set tot = total_reviews|float %}
         {% set pos = positive_reviews|float %}
@@ -46,21 +46,52 @@
         {% endif %}
 
         {% if s >= 95 %}
-            <i class="fas fa-star rating-icon-positive" aria-hidden="true"></i> Overwhelmingly Positive ({{ "%.0f"|format(s) }}%)
+            {% set rating_tier = "Overwhelmingly Positive" %}
+            {% set icon_cls = "fas fa-star rating-icon-positive" %}
         {% elif s >= 80 %}
-            <i class="fas fa-star rating-icon-positive" aria-hidden="true"></i> Very Positive ({{ "%.0f"|format(s) }}%)
+            {% set rating_tier = "Very Positive" %}
+            {% set icon_cls = "fas fa-star rating-icon-positive" %}
         {% elif s >= 70 %}
-            <i class="fas fa-star rating-icon-positive" aria-hidden="true"></i> Mostly Positive ({{ "%.0f"|format(s) }}%)
+            {% set rating_tier = "Mostly Positive" %}
+            {% set icon_cls = "fas fa-star rating-icon-positive" %}
         {% elif s >= 40 %}
-            <i class="fas fa-star-half-alt rating-icon-positive" aria-hidden="true"></i> Mixed ({{ "%.0f"|format(s) }}%)
+            {% set rating_tier = "Mixed" %}
+            {% set icon_cls = "fas fa-star-half-alt rating-icon-positive" %}
         {% elif s > 0 %}
-            <i class="fas fa-star-half-alt rating-icon-negative" aria-hidden="true"></i> Mostly Negative ({{ "%.0f"|format(s) }}%)
+            {% set rating_tier = "Mostly Negative" %}
+            {% set icon_cls = "fas fa-star-half-alt rating-icon-negative" %}
         {% else %}
-            <span data-i18n="rating-na"><i class="fas fa-minus-circle rating-icon-na" aria-hidden="true"></i> N/A (Belum ada ulasan yang cukup)</span>
+            {% set rating_tier = "" %}
+            {% set icon_cls = "fas fa-star rating-icon-na" if compact else "fas fa-minus-circle rating-icon-na" %}
         {% endif %}
-        
-        {% if tot|int > 0 %}
-            <span class="review-count-span" data-num="{{ tot|int }}">({{ "{:,}".format(tot|int) }} ulasan)</span>
+
+        {% if compact %}
+            {% if s > 0 %}
+                <span class="rec-rating"
+                      title="{{ rating_tier }} ({{ '%.0f'|format(s) }}%){% if tot|int > 0 %} • {{ '{:,}'.format(tot|int)|replace(',', '.') }} ulasan{% endif %}"
+                      data-rating-tier="{{ rating_tier }}"
+                      data-rating-pct="{{ '%.0f'|format(s) }}"
+                      data-rating-total="{{ tot|int }}">
+                    <i class="{{ icon_cls }}" aria-hidden="true"></i> {{ "%.0f"|format(s) }}%
+                </span>
+            {% else %}
+                <span class="rec-rating"
+                      title="Belum ada ulasan yang cukup"
+                      data-rating-tier=""
+                      data-rating-pct="0"
+                      data-rating-total="0">
+                    <i class="{{ icon_cls }}" aria-hidden="true"></i> <span data-i18n="card-rating-na">Belum ada ulasan</span>
+                </span>
+            {% endif %}
+        {% else %}
+            {% if s > 0 %}
+                <i class="{{ icon_cls }}" aria-hidden="true"></i> {{ rating_tier }} ({{ "%.0f"|format(s) }}%)
+            {% else %}
+                <span data-i18n="rating-na"><i class="{{ icon_cls }}" aria-hidden="true"></i> N/A (Belum ada ulasan yang cukup)</span>
+            {% endif %}
+            {% if tot|int > 0 %}
+                <span class="review-count-span" data-num="{{ tot|int }}">({{ "{:,}".format(tot|int)|replace(',', '.') }} ulasan)</span>
+            {% endif %}
         {% endif %}
     {% endmacro %}
 
@@ -206,13 +237,16 @@
                         </button>
                     </div>
                     <div class="section-header-meta">
-                        <span class="section-meta">Matched: {{ actual_title }}</span>
+                        <span class="section-meta"><span data-i18n="matched-label">Cocok dengan:</span> {{ actual_title }}</span>
                         {% if corrected_from %}
                         <span class="badge-autocorrect">
                             <i class="fas fa-magic badge-autocorrect-icon" aria-hidden="true"></i>
                             <span data-i18n="autocorrect-notice" data-actual="{{ actual_title }}" data-query="{{ corrected_from }}"></span>
                         </span>
                         {% endif %}
+                        <button id="share-btn" type="button" data-share-title="{{ actual_title }}" class="btn-share" title="Salin Link Hasil" aria-label="Salin Link Hasil" data-i18n-title="share-btn-title" data-i18n-aria-label="share-btn-aria">
+                            <i class="fas fa-link" aria-hidden="true"></i> <span data-i18n="share-btn">Bagikan</span>
+                        </button>
                     </div>
                 </div>
                 {% if target_is_zero_vector %}
@@ -228,7 +262,7 @@
                 {% endif %}
                 <div class="spotlight">
                     <div class="spotlight-img-wrap" style="--bg-img: url('{{ row['header_image'] }}');">
-                        <span class="spotlight-label" data-i18n="main-game">Main Game</span>
+                        <span class="spotlight-label" data-i18n="main-game">Game Utama</span>
                         <div class="img-fallback-placeholder" aria-hidden="true"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
                         <img src="{{ row['header_image'] }}" alt="{{ row['name'] }}" loading="lazy" width="616" height="353"
                              data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg" data-fallback-class="img-error" data-update-bg="true">
@@ -237,7 +271,7 @@
                         <h2>{{ row['name'] }}</h2>
                         <div class="spotlight-meta-row">
                             <span class="spotlight-price">
-                                {% if row['price'] == 0 %}Free to Play{% else %}${{ "%.2f"|format(row['price']) }}{% endif %}
+                                {% if row['price'] == 0 %}<span data-i18n="spotlight-price-free">Gratis (Free to Play)</span>{% else %}${{ "%.2f"|format(row['price']) }}{% endif %}
                             </span>
                             <span class="spotlight-rating">
                                 {{ render_rating(row['rating_score'] if 'rating_score' in row else 0, row['total_reviews'] if 'total_reviews' in row else 0, row['positive_reviews'] if 'positive_reviews' in row else 0) }}
@@ -271,7 +305,7 @@
                         </div>
                         <div class="badge-row">
                             <span class="badge-pill"><i class="fas fa-bookmark" aria-hidden="true"></i> <span data-i18n="rank-1">Game Referensi Anda</span></span>
-                            <span class="badge-pill"><i class="fas fa-database" aria-hidden="true"></i> <span data-i18n="indexed">Indexed</span></span>
+                            <span class="badge-pill"><i class="fas fa-database" aria-hidden="true"></i> <span data-i18n="indexed">Terindeks</span></span>
                         </div>
 
                         <div class="spotlight-profile-box">
@@ -329,9 +363,6 @@
                 </div>
                 
                 <div class="filter-bar-container">
-                    <button id="share-btn" type="button" data-share-title="{{ actual_title }}" class="btn-share" title="Salin Link Hasil" aria-label="Salin Link Hasil" data-i18n-title="share-btn-title" data-i18n-aria-label="share-btn-aria">
-                        <i class="fas fa-link" aria-hidden="true"></i> <span data-i18n="share-btn">Share</span>
-                    </button>
                     <select id="filter-genre" class="filter-select" aria-label="Filter genre" data-i18n-aria-label="filter-genre-aria">
                         <option value="all" data-i18n="genre-all">Semua Genre</option>
                         <option value="action">Action</option>
@@ -351,9 +382,9 @@
                         <option value="above30" data-i18n="price-above30">Di atas $30</option>
                     </select>
                     <select id="sort-grid" class="filter-select" aria-label="Urutkan rekomendasi" data-i18n-aria-label="sort-grid-aria">
-                        <option value="match_desc" data-i18n="sort-match">Highest Match</option>
-                        <option value="rating_desc" data-i18n="sort-rating">Best Rating</option>
-                        <option value="price_asc" data-i18n="sort-price">Lowest Price</option>
+                        <option value="match_desc" data-i18n="sort-match">Kecocokan Tertinggi</option>
+                        <option value="rating_desc" data-i18n="sort-rating">Rating Terbaik</option>
+                        <option value="price_asc" data-i18n="sort-price">Harga Terendah</option>
                     </select>
                 </div>
             </div>
@@ -379,6 +410,8 @@
                          data-xai-en="{{ row['xai_explanation']['xai_text_en'] if 'xai_explanation' in row and 'xai_text_en' in row['xai_explanation'] else row['xai_text_en'] if 'xai_text_en' in row else '' }}"
                          data-dynamic-text="{{ row['xai_explanation']['xai_text_id'] if 'xai_explanation' in row and 'xai_text_id' in row['xai_explanation'] else row['dynamic_text'] if 'dynamic_text' in row else row['explanation'] if 'explanation' in row else '' }}"
                          data-rating="{{ row['rating_score'] if 'rating_score' in row else 0 }}" 
+                         data-rating-total="{{ row['total_reviews']|int if 'total_reviews' in row and row['total_reviews'] else 0 }}"
+                         data-rating-positive="{{ row['positive_reviews']|int if 'positive_reviews' in row and row['positive_reviews'] else 0 }}"
                          data-price="{{ row['price'] if 'price' in row else 0 }}"
                          data-genres="{{ (row['genres'] ~ ' ' ~ row['tags']) | lower if 'genres' in row else '' }}"
                          data-genres-raw="{{ row['genres'] if 'genres' in row else '' }}"
@@ -401,17 +434,15 @@
                             {% else %}
                                 {% set badge_class = "badge-match-low" %}
                             {% endif %}
-                            <span class="match-badge {{ badge_class }}"><span class="match-val">{{ "%.1f"|format(sim) }}</span>%</span>
+                            <span class="match-badge {{ badge_class }}">{% if not is_sparse_match %}Cocok {% endif %}<span class="match-val">{{ "%.1f"|format(sim) }}</span>%</span>
                             
                         </div>
                         <div class="rec-card-body">
                             <p class="rec-card-name" title="{{ row['name'] }}">{{ row['name'] }}</p>
                             <div class="rec-meta-row">
-                                <span class="rec-rating">
-                                    {{ render_rating(row['rating_score'] if 'rating_score' in row else 0, row['total_reviews'] if 'total_reviews' in row else 0, row['positive_reviews'] if 'positive_reviews' in row else 0) }}
-                                </span>
+                                {{ render_rating(row['rating_score'] if 'rating_score' in row else 0, row['total_reviews'] if 'total_reviews' in row else 0, row['positive_reviews'] if 'positive_reviews' in row else 0, compact=True) }}
                                 <span class="rec-card-price">
-                                    {% if row['price'] == 0 %}Free{% else %}${{ "%.2f"|format(row['price']) }}{% endif %}
+                                    {% if row['price'] == 0 %}<span data-i18n="card-price-free">Gratis</span>{% else %}${{ "%.2f"|format(row['price']) }}{% endif %}
                                 </span>
                             </div>
                             <div class="rec-mini-tags">
@@ -445,7 +476,7 @@
                             <p class="rec-card-desc xai-text">
                                 {{ (row['xai_explanation']['dynamic_text'] if 'xai_explanation' in row and 'dynamic_text' in row['xai_explanation'] else row['explanation'] if 'explanation' in row else '') }}
                             </p>
-                            <button class="btn-detail btn-open-game-modal" type="button"><span><span data-i18n="view_xai_btn">Lihat Penjelasan XAI</span></span></button>
+                            <button class="btn-detail btn-open-game-modal" type="button"><span><span data-i18n="view_xai_btn">Kenapa Game Ini Cocok?</span></span></button>
                         </div>
                     </div>
                     {% endif %}
@@ -465,6 +496,16 @@
                 <div class="empty-icon"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
                 <h3 data-i18n="no-search-title">Belum ada pencarian</h3>
                 <p data-i18n="no-search-sub">Ketik nama game favoritmu di atas untuk menghitung kecocokan mekanik, tag, dan sinopsis dari katalog Steam.</p>
+                <div class="empty-suggestions-wrap">
+                    <span class="empty-suggestions-label" data-i18n="empty-suggestions-label">Atau coba game populer ini:</span>
+                    <div class="suggestion-chips-row">
+                        <a href="/?q=Hades" class="tag suggestion-chip" data-suggestion-game="Hades" title="Cari rekomendasi Hades">Hades</a>
+                        <a href="/?q=Stardew+Valley" class="tag suggestion-chip" data-suggestion-game="Stardew Valley" title="Cari rekomendasi Stardew Valley">Stardew Valley</a>
+                        <a href="/?q=Hollow+Knight" class="tag suggestion-chip" data-suggestion-game="Hollow Knight" title="Cari rekomendasi Hollow Knight">Hollow Knight</a>
+                        <a href="/?q=The+Witcher+3%3A+Wild+Hunt" class="tag suggestion-chip" data-suggestion-game="The Witcher 3: Wild Hunt" title="Cari rekomendasi The Witcher 3: Wild Hunt">The Witcher 3: Wild Hunt</a>
+                        <a href="/?q=Terraria" class="tag suggestion-chip" data-suggestion-game="Terraria" title="Cari rekomendasi Terraria">Terraria</a>
+                    </div>
+                </div>
             </div>
         {% endif %}
     </div>
@@ -473,11 +514,6 @@
         <span class="footer-note" data-i18n="footer-text">LevelFind &copy; 2026 &mdash; Sistem Rekomendasi Game PC</span>
         <span class="footer-note">TF-IDF &middot; Cosine Similarity &middot; Content-Based Filtering</span>
     </footer>
-
-    <div id="loading-overlay" class="loading-overlay" style="display: none;">
-        <div class="loading-spinner"></div>
-        <p class="loading-label" data-i18n="loading-text">Mencari game yang cocok...</p>
-    </div>
 
     <div id="ai-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title" aria-hidden="true">
         <div class="modal-content">
@@ -514,6 +550,10 @@
             <div class="gmodal-body-wrap">
                 <div id="gmodal-scroll-container" class="gmodal-scroll-area">
                     <h3 id="gmodal-title" class="gmodal-title"></h3>
+                    <div id="gmodal-meta-row" class="gmodal-meta-row">
+                        <span id="gmodal-price" class="gmodal-price"></span>
+                        <span id="gmodal-rating" class="gmodal-rating"></span>
+                    </div>
                     
                     <div id="gmodal-similarity-box" class="gmodal-similarity-box">
                         <div class="gmodal-similarity-head">
@@ -592,6 +632,6 @@
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.22"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.24"></script>
 </body>
 </html>

@@ -145,6 +145,78 @@ function getMatchTier(simPct, isSparseMatch = false) {
     }
 }
 
+function formatMatchScoreHtml(valStr, lang, isSparseMatch = false) {
+    if (isSparseMatch) {
+        return `<span class="match-val">${valStr}</span>%`;
+    }
+    return lang === 'en'
+        ? `<span class="match-val">${valStr}</span>% Match`
+        : `Cocok <span class="match-val">${valStr}</span>%`;
+}
+
+function formatMatchScoreText(valStr, lang, isSparseMatch = false) {
+    if (isSparseMatch) {
+        return `${valStr}%`;
+    }
+    return lang === 'en' ? `${valStr}% Match` : `Cocok ${valStr}%`;
+}
+
+function getSteamRatingInfo(score, totalReviews, positiveReviews, lang) {
+    const safeLang = normalizeLang(lang);
+    let s = parseFloat(score) || 0;
+    const tot = parseInt(totalReviews, 10) || 0;
+    const pos = parseInt(positiveReviews, 10) || 0;
+    if (s <= 0 && tot > 0 && pos > 0) {
+        s = (pos / tot) * 100.0;
+    }
+
+    let tier = '';
+    let iconClass = 'fas fa-star rating-icon-na';
+    if (s >= 95) {
+        tier = 'Overwhelmingly Positive';
+        iconClass = 'fas fa-star rating-icon-positive';
+    } else if (s >= 80) {
+        tier = 'Very Positive';
+        iconClass = 'fas fa-star rating-icon-positive';
+    } else if (s >= 70) {
+        tier = 'Mostly Positive';
+        iconClass = 'fas fa-star rating-icon-positive';
+    } else if (s >= 40) {
+        tier = 'Mixed';
+        iconClass = 'fas fa-star-half-alt rating-icon-positive';
+    } else if (s > 0) {
+        tier = 'Mostly Negative';
+        iconClass = 'fas fa-star-half-alt rating-icon-negative';
+    }
+
+    const pctInt = Math.round(s);
+    const reviewsUnit = getI18nValue(safeLang, 'reviews-unit') || (safeLang === 'en' ? 'reviews' : 'ulasan');
+    let fullLabel;
+    if (s > 0) {
+        fullLabel = `${tier} (${pctInt}%)`;
+        if (tot > 0) {
+            fullLabel += ` \u2022 ${formatNumber(tot, safeLang)} ${reviewsUnit}`;
+        }
+    } else {
+        fullLabel = safeLang === 'en' ? 'Not enough reviews yet' : 'Belum ada ulasan yang cukup';
+    }
+
+    return { tier, iconClass, pctInt, hasScore: s > 0, fullLabel };
+}
+
+function formatCompactCardXai(fullText) {
+    if (!fullText) return '';
+    const cleaned = String(fullText).trim();
+    const stripped = cleaned.replace(
+        /;\s*(?:persentase|angka persentase|feature percentages|listed percentages|badge percentages|percentages)\b[\s\S]*$/i,
+        ''
+    ).trim();
+    if (!stripped || stripped === cleaned) {
+        return cleaned;
+    }
+    return /[.!?]$/.test(stripped) ? stripped : `${stripped}.`;
+}
+
 // BILINGUAL DICTIONARY
 const i18nDict = {
     id: {
@@ -169,8 +241,10 @@ const i18nDict = {
         "hist-clear-aria": "Bersihkan semua riwayat",
         "spotlight-card-title": "Cari rekomendasi {title}",
         "suggestion-title": "Coba salah satu game populer berikut:",
+        "empty-suggestions-label": "Atau coba game populer ini:",
+        "matched-label": "Cocok dengan:",
         "analysis-result": "Hasil Analisis",
-        "main-game": "Main Game",
+        "main-game": "Game Utama",
         "game-profile": "Profil & Karakteristik Game",
         "profile-sub": "Sistem mempelajari dan mencocokkan game ini dengan game lain berdasarkan informasi berikut:",
         "synopsis-label": "Sinopsis / Deskripsi Game",
@@ -179,7 +253,7 @@ const i18nDict = {
         "categories-label": "Kategori & Fitur (Tags & Genres)",
         "open-steam": "Buka di Steam",
         "similar-rec": "Rekomendasi Serupa",
-        "share-btn": "Share",
+        "share-btn": "Bagikan",
         "share-btn-title": "Salin Link Hasil",
         "share-btn-aria": "Salin Link Hasil",
         "filter-genre-aria": "Filter genre",
@@ -188,12 +262,14 @@ const i18nDict = {
         "genre-all": "Semua Genre",
         "price-all": "Semua Harga",
         "price-free": "Gratis (Free to Play)",
+        "spotlight-price-free": "Gratis (Free to Play)",
+        "card-price-free": "Gratis",
         "price-under10": "Di bawah $10",
         "price-under30": "Di bawah $30",
         "price-above30": "Di atas $30",
-        "sort-match": "Highest Match",
-        "sort-rating": "Best Rating",
-        "sort-price": "Lowest Price",
+        "sort-match": "Kecocokan Tertinggi",
+        "sort-rating": "Rating Terbaik",
+        "sort-price": "Harga Terendah",
         "no-search-title": "Belum ada pencarian",
         "no-search-sub": "Ketik nama game favoritmu di atas untuk menghitung kecocokan mekanik, tag, dan sinopsis dari katalog Steam.",
         "not-found-title": "Game Tidak Ditemukan",
@@ -201,8 +277,7 @@ const i18nDict = {
         "rank-1": "Game Referensi Anda",
         "read-more": "Baca selengkapnya",
         "show-less": "Sembunyikan",
-        "indexed": "Indexed",
-        "loading-text": "Mencari game yang cocok...",
+        "indexed": "Terindeks",
         "modal-title": "Cara Kerja Sistem LevelFind",
         "modal-intro": "Sistem ini merekomendasikan game berdasarkan kemiripan konten melalui 3 langkah sederhana:",
         "modal-step1": "<strong>Pembersihan Data:</strong> Sistem merapikan teks deskripsi, tag, dan genre game agar mudah dibaca oleh mesin.",
@@ -210,6 +285,7 @@ const i18nDict = {
         "modal-step3": "<strong>Pencocokan Kemiripan:</strong> Sistem menghitung seberapa mirip kata kunci game target dengan ribuan game lain di sistem kami untuk menemukan kecocokan terbaik.",
         "modal-note": "*Persentase Kecocokan menunjukkan seberapa identik elemen cerita, mekanik, dan atmosfer game dibandingkan dengan judul pencarian Anda.",
         "rating-na": "<i class=\"fas fa-minus-circle rating-icon-na\" aria-hidden=\"true\"></i> N/A (Belum ada ulasan yang cukup)",
+        "card-rating-na": "Belum ada ulasan",
         "search-empty-error": "Ketik judul game terlebih dahulu sebelum mencari.",
         "reset-filter-btn": "Atur Ulang Filter",
         "reviews-unit": "ulasan",
@@ -221,7 +297,7 @@ const i18nDict = {
         "other_shared_title": "Kesamaan Lainnya",
         "calc_method_title": "Sistem Cerdas",
         "calc_method_desc": "TF-IDF + Cosine Similarity",
-        "view_xai_btn": "Lihat Penjelasan XAI",
+        "view_xai_btn": "Kenapa Game Ini Cocok?",
         "tight_cluster_badge": "Skor Serupa",
         "sparse_only_badge": "Hanya Genre &amp; Tag",
         "sparse_only_badge_title": "Skor dihitung hanya dari kecocokan genre dan tag.",
@@ -268,6 +344,8 @@ const i18nDict = {
         "hist-clear-aria": "Clear all history",
         "spotlight-card-title": "Find recommendations for {title}",
         "suggestion-title": "Try one of these popular games instead:",
+        "empty-suggestions-label": "Or try these popular titles:",
+        "matched-label": "Matched:",
         "analysis-result": "Analysis Results",
         "main-game": "Main Game",
         "game-profile": "Game Profile & Characteristics",
@@ -287,6 +365,8 @@ const i18nDict = {
         "genre-all": "All Genres",
         "price-all": "All Prices",
         "price-free": "Free to Play",
+        "spotlight-price-free": "Free to Play",
+        "card-price-free": "Free",
         "price-under10": "Under $10",
         "price-under30": "Under $30",
         "price-above30": "Over $30",
@@ -301,7 +381,6 @@ const i18nDict = {
         "read-more": "Read more",
         "show-less": "Show less",
         "indexed": "Indexed",
-        "loading-text": "Finding matches...",
         "modal-title": "How LevelFind Works",
         "modal-intro": "This system recommends games based on content similarity through 3 simple steps:",
         "modal-step1": "<strong>Data Cleaning:</strong> Cleans and organizes game descriptions, tags, and genres to make them machine-readable.",
@@ -309,6 +388,7 @@ const i18nDict = {
         "modal-step3": "<strong>Similarity Matching:</strong> Calculates how similar the target game keywords are to thousands of other games in our system to find the best match.",
         "modal-note": "*Match Percentage reflects how identical the story elements, mechanics, and atmosphere are compared to your search title.",
         "rating-na": "<i class=\"fas fa-minus-circle rating-icon-na\" aria-hidden=\"true\"></i> N/A (Not enough reviews yet)",
+        "card-rating-na": "No reviews yet",
         "search-empty-error": "Enter a game title before searching.",
         "reset-filter-btn": "Reset Filters",
         "reviews-unit": "reviews",
@@ -415,12 +495,30 @@ function syncOpenGameModalLanguage(safeLang) {
     const gmodalEl = document.getElementById('game-detail-modal');
     if (!gmodalEl || !gmodalEl.classList.contains('show') || activeCard.length === 0) return;
 
-    const xaiId = activeCard.attr('data-xai-id') || activeCard.attr('data-exp-id') || '';
-    const xaiEn = activeCard.attr('data-xai-en') || activeCard.attr('data-exp-en') || '';
     const activeXaiText = (safeLang === 'en') ? (xaiEn || xaiId) : (xaiId || xaiEn);
     $('#gmodal-xai').text(activeXaiText);
 
+    const simPct = activeCard.attr('data-similarity-pct') || activeCard.attr('data-match-val') || '90';
     const isSparseMatch = (activeCard.attr('data-is-sparse-match') === 'true') || (activeCard.attr('data-is-sparse') === 'true');
+    $('#gmodal-match').text(formatMatchScoreText(simPct, safeLang, isSparseMatch));
+
+    const priceNum = parseFloat(activeCard.attr('data-price'));
+    $('#gmodal-price').text(
+        (!isNaN(priceNum) && priceNum === 0)
+            ? (getI18nValue(safeLang, 'spotlight-price-free') || (safeLang === 'en' ? 'Free to Play' : 'Gratis (Free to Play)'))
+            : (Number.isFinite(priceNum) ? `$${priceNum.toFixed(2)}` : '')
+    );
+
+    const ratingInfo = getSteamRatingInfo(
+        activeCard.attr('data-rating'),
+        activeCard.attr('data-rating-total'),
+        activeCard.attr('data-rating-positive'),
+        safeLang
+    );
+    $('#gmodal-rating').html(
+        `<i class="${ratingInfo.iconClass}" aria-hidden="true"></i> <span>${escapeHtml(ratingInfo.fullLabel)}</span>`
+    );
+
     if (isSparseMatch) {
         const sparseMsg = getI18nValue(safeLang, 'sparse-notice') || '';
         $('#gmodal-sparse-notice-text').text(sparseMsg);
@@ -492,6 +590,17 @@ function updateDOMText(lang, isInitialLoad = false) {
             $(this).attr('title', spotlightTipTpl.replace('{title}', gTitle));
         }
     });
+    $('.suggestion-chip[data-suggestion-game]').each(function() {
+        const gTitle = $(this).attr('data-suggestion-game') || '';
+        if (gTitle) {
+            $(this).attr('title', spotlightTipTpl.replace('{title}', gTitle));
+        }
+    });
+    $('.rec-rating[data-rating-tier]').each(function() {
+        const $r = $(this);
+        const info = getSteamRatingInfo($r.attr('data-rating-pct'), $r.attr('data-rating-total'), 0, safeLang);
+        $r.attr('title', info.fullLabel);
+    });
 
     $('[data-i18n-placeholder]').each(function() {
         let key = $(this).attr('data-i18n-placeholder') || $(this).data('i18n-placeholder');
@@ -549,8 +658,14 @@ function updateDOMText(lang, isInitialLoad = false) {
             }
         }
         if (resolvedXai) {
-            card.find('.xai-text').text(resolvedXai);
+            card.find('.xai-text').text(formatCompactCardXai(resolvedXai));
             card.attr('data-dynamic-text', resolvedXai);
+        }
+
+        const simPct = card.attr('data-similarity-pct') || card.attr('data-match-val');
+        const isSparse = (card.attr('data-is-sparse-match') === 'true') || (card.attr('data-is-sparse') === 'true');
+        if (simPct) {
+            card.find('.match-badge').html(formatMatchScoreHtml(simPct, safeLang, isSparse));
         }
     });
 
@@ -1205,12 +1320,8 @@ $(document).ready(function() {
     // Rotasi otomatis setiap kali halaman di-refresh
     renderSpotlightCards(false);
 
-    // 4. SMOOTH LOADING STATE & SKELETON TRANSITION
+    // 4. NON-BLOCKING SKELETON TRANSITION
     window.addEventListener('pageshow', function(e) {
-        const $overlay = $("#loading-overlay");
-        if ($overlay.length) {
-            $overlay.stop(true, true).hide();
-        }
         if (e.persisted && $(".skeleton-card-wrapper").length > 0) {
             window.location.reload();
         }
@@ -1274,8 +1385,6 @@ $(document).ready(function() {
             `;
             $(this).html(skeletonHtml).fadeIn(isReducedMotionPreferred() ? 0 : 250);
         });
-
-        $("#loading-overlay").css("display", "flex").hide().fadeIn(isReducedMotionPreferred() ? 0 : 250);
     });
 
     // 5. CLIENT-SIDE SORTING, FILTERING & LOAD MORE SYNCHRONIZATION
@@ -1741,6 +1850,10 @@ $(document).ready(function() {
             xaiEn: card.attr('data-xai-en') || card.attr('data-exp-en') || '',
             isSparse: card.attr('data-is-sparse') === 'true',
             isSparseMatch: (card.attr('data-is-sparse-match') === 'true') || (card.attr('data-is-sparse') === 'true'),
+            ratingScore: card.attr('data-rating') || '0',
+            ratingTotal: card.attr('data-rating-total') || '0',
+            ratingPositive: card.attr('data-rating-positive') || '0',
+            price: card.attr('data-price') || '0',
             desc: card.attr('data-desc') || '',
             topFeatures: topFeatures,
             otherFeatures: otherFeatures
@@ -1845,7 +1958,22 @@ $(document).ready(function() {
             }
         }
         $('#gmodal-title').text(data.name);
-        $('#gmodal-match').text(data.simPct + '%').attr('class', 'match-badge gmodal-match-badge ' + matchInfo.badgeClass);
+        const modalPriceNum = parseFloat(data.price);
+        $('#gmodal-price').text(
+            (!isNaN(modalPriceNum) && modalPriceNum === 0)
+                ? (getI18nValue(currentLang, 'spotlight-price-free') || (currentLang === 'en' ? 'Free to Play' : 'Gratis (Free to Play)'))
+                : (Number.isFinite(modalPriceNum) ? `$${modalPriceNum.toFixed(2)}` : '')
+        );
+        const modalRatingInfo = getSteamRatingInfo(
+            data.ratingScore,
+            data.ratingTotal,
+            data.ratingPositive,
+            currentLang
+        );
+        $('#gmodal-rating').html(
+            `<i class="${modalRatingInfo.iconClass}" aria-hidden="true"></i> <span>${escapeHtml(modalRatingInfo.fullLabel)}</span>`
+        );
+        $('#gmodal-match').text(formatMatchScoreText(data.simPct, currentLang, data.isSparseMatch)).attr('class', 'match-badge gmodal-match-badge ' + matchInfo.badgeClass);
         $('#gmodal-similarity-box').toggleClass('is-sparse-match', Boolean(data.isSparseMatch));
 
         $('#gmodal-match-pct').text(data.simPct + '%');
@@ -2125,22 +2253,25 @@ $(document).ready(function() {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     $('.rec-card .match-badge').each(function() {
         let $this = $(this);
+        let $card = $this.closest('.rec-card');
+        let isSparse = ($card.attr('data-is-sparse-match') === 'true') || ($card.attr('data-is-sparse') === 'true');
+        let attrVal = $card.attr('data-similarity-pct') || $card.attr('data-match-val');
         let text = $this.text().trim();
         let match = text.match(/(\d+(?:\.\d+)?)/);
-        if (match) {
-            let targetVal = parseFloat(match[1]);
+        let targetVal = parseFloat(attrVal || (match ? match[1] : ''));
+        if (Number.isFinite(targetVal)) {
             if (prefersReducedMotion) {
-                $this.html(`<span class="match-val">${targetVal.toFixed(1)}</span>%`);
+                $this.html(formatMatchScoreHtml(targetVal.toFixed(1), currentLang, isSparse));
                 return;
             }
             $({ countNum: 0 }).animate({ countNum: targetVal }, {
                 duration: 800,
                 easing: 'swing',
                 step: function() {
-                    $this.html(`<span class="match-val">${this.countNum.toFixed(1)}</span>%`);
+                    $this.html(formatMatchScoreHtml(this.countNum.toFixed(1), currentLang, isSparse));
                 },
                 complete: function() {
-                    $this.html(`<span class="match-val">${targetVal.toFixed(1)}</span>%`);
+                    $this.html(formatMatchScoreHtml(targetVal.toFixed(1), currentLang, isSparse));
                 }
             });
         }
