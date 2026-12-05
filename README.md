@@ -79,14 +79,14 @@ LevelFind menggunakan pendekatan **Content-Based Filtering**, artinya rekomendas
 
 ## Memahami Indikator pada Kartu Game
 
-| Indikator / Warna Badge | Arti bagi Pengguna |
+| Tampilan di Kartu | Penjelasan |
 | :--- | :--- |
-| **Badge Emas Terang (`>= 40%`)** | Kemiripan konten sangat kuat: tema, genre, dan deskripsi permainan sangat selaras. |
-| **Badge Emas (`20% – 39,9%`)** | Kemiripan konten kuat dan relevan sebagai alternatif game utama. |
-| **Badge Netral (`< 20%`)** | Kemiripan moderat; cocok untuk eksplorasi game yang memiliki sebagian elemen serupa. |
-| **Label *Hanya Genre & Tag*** | Game referensi atau game rekomendasi memiliki deskripsi sangat singkat/kosong di Steam sehingga pencocokan terutama mengandalkan kesamaan genre dan tag. |
-| **Label *Skor Serupa*** | Beberapa rekomendasi teratas memiliki persentase kemiripan yang sangat berdekatan (selisih tipis), sehingga semuanya layak dipertimbangkan setara. |
-| **Ikon Bintang (`★ 97%`)** | Ringkasan persentase ulasan positif Steam (arahkan kursor atau buka detail kartu untuk melihat kategori ulasan lengkap dan jumlah pengulas). |
+| **Skor Kemiripan ≥ 40%** *(warna emas terang)* | Kecocokan sangat tinggi. Tema, genre, dan gaya permainan sangat selaras dengan game yang Anda cari. |
+| **Skor Kemiripan 20% – 39,9%** *(warna emas)* | Kecocokan tinggi dan relevan sebagai alternatif game serupa. |
+| **Skor Kemiripan < 20%** *(warna netral)* | Kecocokan sebagian. Cocok untuk eksplorasi game lain yang masih memiliki kemiripan elemen tertentu. |
+| **Label *Hanya Genre & Tag*** | Game yang Anda cari atau game rekomendasi memiliki deskripsi yang sangat singkat di Steam, sehingga pencocokan hanya mengandalkan kesamaan genre dan tag. |
+| **Label *Skor Serupa*** | Beberapa rekomendasi teratas memiliki tingkat kemiripan yang nyaris sama (selisih sangat tipis), sehingga semuanya layak dipertimbangkan secara setara. |
+| **Ikon Bintang (contoh: ★ 97%)** | Persentase ulasan positif dari pemain di Steam. Arahkan kursor atau buka detail game untuk melihat kategori ulasan lengkap beserta jumlah pengulasnya. |
 
 ---
 
