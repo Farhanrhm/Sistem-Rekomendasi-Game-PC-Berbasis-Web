@@ -145,20 +145,12 @@ function getMatchTier(simPct, isSparseMatch = false) {
     }
 }
 
-function formatMatchScoreHtml(valStr, lang, isSparseMatch = false) {
-    if (isSparseMatch) {
-        return `<span class="match-val">${valStr}</span>%`;
-    }
-    return lang === 'en'
-        ? `<span class="match-val">${valStr}</span>% Match`
-        : `Cocok <span class="match-val">${valStr}</span>%`;
+function formatMatchScoreHtml(valStr) {
+    return `<span class="match-val">${valStr}</span>%`;
 }
 
-function formatMatchScoreText(valStr, lang, isSparseMatch = false) {
-    if (isSparseMatch) {
-        return `${valStr}%`;
-    }
-    return lang === 'en' ? `${valStr}% Match` : `Cocok ${valStr}%`;
+function formatMatchScoreText(valStr) {
+    return `${valStr}%`;
 }
 
 function getSteamRatingInfo(score, totalReviews, positiveReviews, lang) {
@@ -318,8 +310,6 @@ const i18nDict = {
         "modal-close-label": "Tutup",
         "hero-showcase-badge": "Katalog Pilihan Steam",
         "hero-showcase-hint": "Klik kartu untuk analisis rekomendasi instan",
-        "shuffle-spotlight-title": "Acak game pilihan",
-        "shuffle-spotlight-aria": "Acak game pilihan",
         "footer-text": "LevelFind &copy; 2026 &mdash; Sistem Rekomendasi Game PC"
     },
     en: {
@@ -327,8 +317,6 @@ const i18nDict = {
         "hero-sub": "Matching engine powered by TF-IDF &amp; Cosine Similarity across 26,000+ Steam catalog titles.",
         "hero-showcase-badge": "Live Catalog Spotlight",
         "hero-showcase-hint": "Click card to explore instant recommendations",
-        "shuffle-spotlight-title": "Shuffle featured games",
-        "shuffle-spotlight-aria": "Shuffle featured games",
         "search-placeholder": "e.g., Elden Ring, Palworld...",
         "mini-search-placeholder": "Search game...",
         "mini-search-submit-aria": "Search game",
@@ -1182,93 +1170,59 @@ $(document).ready(function() {
     });
 
     // =========================================================================
-    // 3.5 DYNAMIC HERO SPOTLIGHT ROTATION (REFRESH & SHUFFLE)
+    // 3.5 DYNAMIC HERO SPOTLIGHT ROTATION (ON REFRESH)
     // =========================================================================
     const SPOTLIGHT_POOL = [
-        {
-            appid: 1245620,
-            title: "Elden Ring",
-            tag: "Action RPG",
-            score: "92%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1245620/capsule_231x87.jpg"
-        },
-        {
-            appid: 1091500,
-            title: "Cyberpunk 2077",
-            tag: "Cyberpunk Open World",
-            score: "85%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1091500/capsule_231x87.jpg"
-        },
-        {
-            appid: 1145360,
-            title: "Hades",
-            tag: "Roguelike Action",
-            score: "98%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg"
-        },
-        {
-            appid: 292030,
-            title: "The Witcher 3: Wild Hunt",
-            tag: "Story-Rich RPG",
-            score: "97%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/292030/capsule_231x87.jpg"
-        },
-        {
-            appid: 1086940,
-            title: "Baldur's Gate 3",
-            tag: "Party-Based RPG",
-            score: "96%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1086940/capsule_231x87.jpg"
-        },
-        {
-            appid: 1172470,
-            title: "Apex Legends",
-            tag: "Hero Shooter",
-            score: "80%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1172470/capsule_231x87.jpg"
-        },
-        {
-            appid: 367520,
-            title: "Hollow Knight",
-            tag: "Metroidvania",
-            score: "97%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/367520/capsule_231x87.jpg"
-        },
-        {
-            appid: 413150,
-            title: "Stardew Valley",
-            tag: "Farming Simulation",
-            score: "98%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/413150/capsule_231x87.jpg"
-        },
-        {
-            appid: 105600,
-            title: "Terraria",
-            tag: "2D Sandbox Survival",
-            score: "97%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/105600/capsule_231x87.jpg"
-        },
-        {
-            appid: 1623730,
-            title: "Palworld",
-            tag: "Creature Collector",
-            score: "93%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1623730/capsule_231x87.jpg"
-        },
-        {
-            appid: 582010,
-            title: "Monster Hunter: World",
-            tag: "Co-Op Action RPG",
-            score: "88%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/582010/capsule_231x87.jpg"
-        },
-        {
-            appid: 1174180,
-            title: "Red Dead Redemption 2",
-            tag: "Cinematic Open World",
-            score: "91%",
-            img: "https://cdn.akamai.steamstatic.com/steam/apps/1174180/capsule_231x87.jpg"
-        }
+        { appid: 1086940, title: "Baldur's Gate 3", tag: "Party-Based RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1086940/48a2fcbda8565bb45025e98fd8ebde8a7203f6a0/header.jpg?t=1777363040" },
+        { appid: 292030, title: "The Witcher 3: Wild Hunt", tag: "Story-Rich RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/292030/ad9240e088f953a84aee814034c50a6a92bf4516/header.jpg?t=1768303991" },
+        { appid: 1145360, title: "Hades", tag: "Roguelike Action", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg?t=1758127023" },
+        { appid: 367520, title: "Hollow Knight", tag: "Metroidvania", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/367520/3c3489495136b26b34f8a9543c7f5645b99d388c/header.jpg?t=1776125684" },
+        { appid: 413150, title: "Stardew Valley", tag: "Farming Simulation", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/413150/header.jpg?t=1786554168" },
+        { appid: 105600, title: "Terraria", tag: "2D Sandbox Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/105600/header.jpg?t=1769844435" },
+        { appid: 1174180, title: "Red Dead Redemption 2", tag: "Open World Adventure", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1174180/header.jpg?t=1759502961" },
+        { appid: 1623730, title: "Palworld", tag: "Creature Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1623730/058bd87dc17a7179e07c446aa64d0574ca43ab9d/header.jpg?t=1773936597" },
+        { appid: 582010, title: "Monster Hunter: World", tag: "Co-Op Action RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/582010/header.jpg?t=1773328926" },
+        { appid: 1172470, title: "Apex Legends™", tag: "Hero Shooter", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1172470/6cf04767652d703b6050da84b82cfb1194258d7d/header.jpg?t=1786031871" },
+        { appid: 730, title: "Counter-Strike 2", tag: "Tactical FPS", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/header.jpg?t=1749053861" },
+        { appid: 553850, title: "HELLDIVERS™ 2", tag: "Co-Op Shooter", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/553850/850e2f9e5bb15c5706bb9a1edc832f4f782e8be5/header.jpg?t=1786525389" },
+        { appid: 359550, title: "Tom Clancy's Rainbow Six Siege", tag: "Tactical FPS", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/359550/cd31c5a197317624687ad580af592e6404d13581/header.jpg?t=1786117431" },
+        { appid: 440, title: "Team Fortress 2", tag: "Class-Based FPS", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/440/header.jpg?t=1757348372" },
+        { appid: 252490, title: "Rust", tag: "Multiplayer Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/252490/header.jpg?t=1776257232" },
+        { appid: 4000, title: "Garry's Mod", tag: "Physics Sandbox", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/4000/header.jpg?t=1776868682" },
+        { appid: 578080, title: "PUBG: BATTLEGROUNDS", tag: "Battle Royale", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/578080/841ea38bc58cabb70aef65365cf50bc2d79329d9/header.jpg?t=1775635041" },
+        { appid: 739630, title: "Phasmophobia", tag: "Co-Op Ghost Horror", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/739630/c227a2855aba60f3657bc0c3a46515b8c41fb2b6/header.jpg?t=1776847215" },
+        { appid: 945360, title: "Among Us", tag: "Social Deduction", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/945360/header.jpg?t=1787088490" },
+        { appid: 1085660, title: "Destiny 2", tag: "Looter Shooter", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1085660/header.jpg?t=1765904462" },
+        { appid: 381210, title: "Dead by Daylight", tag: "Asymmetrical Horror", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/381210/0d639f88506b8a695c40898ec22dadaaa6698d3e/header_alt_assets_5.jpg?t=1777584780" },
+        { appid: 1966720, title: "Lethal Company", tag: "Co-Op Horror", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1966720/header.jpg?t=1775380053" },
+        { appid: 346110, title: "ARK: Survival Evolved", tag: "Dinosaur Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/346110/header.jpg?t=1765677889" },
+        { appid: 550, title: "Left 4 Dead 2", tag: "Co-Op Zombie FPS", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/550/header.jpg?t=1772742214" },
+        { appid: 892970, title: "Valheim", tag: "Viking Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/892970/de0bdcf6c008c508a79d8e75eb91fc67f4bebd5d/header.jpg?t=1765967243" },
+        { appid: 230410, title: "Warframe", tag: "Sci-Fi Action RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/230410/a000b4bf98dde5d51cd44206f1ac21d04841017e/header.jpg?t=1786540562" },
+        { appid: 2767030, title: "Marvel Rivals", tag: "Team Hero Shooter", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2767030/44ca658ecf9b75216cb652f709ced7ccde96d915/header.jpg?t=1786093208" },
+        { appid: 377160, title: "Fallout 4", tag: "Open World RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/377160/header.jpg?t=1764687456" },
+        { appid: 960090, title: "Bloons TD 6", tag: "Tower Defense", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/960090/header.jpg?t=1769161752" },
+        { appid: 632360, title: "Risk of Rain 2", tag: "Roguelike Shooter", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/632360/header.jpg?t=1775753930" },
+        { appid: 275850, title: "No Man's Sky", tag: "Space Exploration", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/275850/84d0df065c36eb8ded7bdf0d8fccd19d43b6c005/header.jpg?t=1787045299" },
+        { appid: 489830, title: "The Elder Scrolls V: Skyrim Special Edition", tag: "Fantasy RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/489830/header.jpg?t=1786648247" },
+        { appid: 548430, title: "Deep Rock Galactic", tag: "Co-Op Sci-Fi FPS", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/548430/37b58a6c4816ee60b0ca97cb6724d6e904c58c41/header.jpg?t=1786014445" },
+        { appid: 620, title: "Portal 2", tag: "Co-Op Puzzle", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/header.jpg?t=1745363004" },
+        { appid: 264710, title: "Subnautica", tag: "Ocean Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/264710/header.jpg?t=1777456112" },
+        { appid: 108600, title: "Project Zomboid", tag: "Zombie Survival Sim", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/108600/header.jpg?t=1787740093" },
+        { appid: 227300, title: "Euro Truck Simulator 2", tag: "Driving Simulation", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/227300/9a81dc3126c56637297b654f9dcac057cfd79b77/header.jpg?t=1785394779" },
+        { appid: 990080, title: "Hogwarts Legacy", tag: "Action RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/990080/a3cdc6f40d97df8ac993679c2dd1edeb5222421e/header.jpg?t=1773932856" },
+        { appid: 250900, title: "The Binding of Isaac: Rebirth", tag: "Roguelike Dungeon", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/250900/header.jpg?t=1731977365" },
+        { appid: 374320, title: "DARK SOULS™ III", tag: "Souls-like Action RPG", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/374320/header.jpg?t=1748630784" },
+        { appid: 526870, title: "Satisfactory", tag: "Factory Building Sim", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/526870/header.jpg?t=1749717464" },
+        { appid: 1593500, title: "God of War", tag: "Action Adventure", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1593500/header.jpg?t=1763059412" },
+        { appid: 289070, title: "Sid Meier’s Civilization® VI", tag: "4X Strategy", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/289070/header.jpg?t=1740607040" },
+        { appid: 294100, title: "RimWorld", tag: "Colony Simulation", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/294100/76e0613b8197327299d5dbabb0a7fd7828a689a2/header.jpg?t=1782756789" },
+        { appid: 1794680, title: "Vampire Survivors", tag: "Roguelike Survival", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1794680/2ca07b690dde645771125ed9d9206c4c5fde4dd4/header.jpg?t=1781096909" },
+        { appid: 782330, title: "DOOM Eternal", tag: "Arena FPS", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/782330/feaf8293bcd2d078422faa547bc0d707c08f606e/header.jpg?t=1783432602" },
+        { appid: 255710, title: "Cities: Skylines", tag: "City Builder", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/255710/header.jpg?t=1787052832" },
+        { appid: 2379780, title: "Balatro", tag: "Poker Roguelike", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/2379780/7a85430784e4d613cdb0547414d8cf16ffa45747/header.jpg?t=1774958057" },
+        { appid: 814380, title: "Sekiro™: Shadows Die Twice - GOTY Edition", tag: "Action Adventure", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/814380/header.jpg?t=1762888662" },
+        { appid: 1551360, title: "Forza Horizon 5", tag: "Open World Racing", img: "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1551360/header.jpg?t=1787677939" }
     ];
 
     function getRandomSpotlightGames(count = 3) {
@@ -1281,7 +1235,7 @@ $(document).ready(function() {
         return pool.slice(0, count);
     }
 
-    function renderSpotlightCards(animate = false) {
+    function renderSpotlightCards() {
         const $stack = $("#hero-preview-stack");
         if ($stack.length === 0) return;
 
@@ -1290,14 +1244,16 @@ $(document).ready(function() {
             || (activeLang === 'en' ? 'Find recommendations for {title}' : 'Cari rekomendasi {title}');
         const selectedGames = getRandomSpotlightGames(3);
         const cardHtmls = selectedGames.map((g, idx) => {
-            let safeTitle = escapeHtml(g.title);
-            let safeTag = escapeHtml(g.tag);
-            let safeCardTitle = escapeHtml(tipTpl.replace('{title}', g.title));
-            let queryParam = encodeURIComponent(g.title);
+            const safeTitle = escapeHtml(g.title);
+            const safeTag = escapeHtml(g.tag);
+            const safeImg = escapeHtml(g.img);
+            const safeFallbackImg = escapeHtml(`https://cdn.akamai.steamstatic.com/steam/apps/${g.appid}/capsule_231x87.jpg`);
+            const safeCardTitle = escapeHtml(tipTpl.replace('{title}', g.title));
+            const queryParam = encodeURIComponent(g.title);
             return `
                 <a href="/?q=${queryParam}" class="preview-mini-card p-card-${idx + 1}" title="${safeCardTitle}" data-spotlight-game="${safeTitle}">
                     <div class="p-card-thumb">
-                        <img src="${g.img}" alt="${safeTitle}" loading="lazy" width="90" height="34" data-fallback-class="img-error">
+                        <img src="${safeImg}" alt="${safeTitle}" loading="lazy" width="90" height="34" data-fallback-src="${safeFallbackImg}" data-fallback-class="img-error">
                     </div>
                     <div class="p-card-details">
                         <span class="p-card-title">${safeTitle}</span>
@@ -1310,35 +1266,11 @@ $(document).ready(function() {
             `;
         }).join('');
 
-        if (animate) {
-            $stack.addClass('is-shuffling');
-            setTimeout(() => {
-                $stack.html(cardHtmls);
-                $stack.removeClass('is-shuffling');
-            }, 180);
-        } else {
-            $stack.html(cardHtmls);
-        }
+        $stack.html(cardHtmls);
     }
 
-    // Rotasi otomatis setiap kali halaman di-refresh & tombol acak interaktif
-    renderSpotlightCards(false);
-
-    let shuffleBtnTimer = null;
-    $(document).on("click", "#shuffle-spotlight-btn", function() {
-        const $btn = $(this);
-        const reduced = isReducedMotionPreferred();
-        clearTimeout(shuffleBtnTimer);
-        if (!reduced) {
-            $btn.removeClass("is-spinning");
-            void this.offsetWidth;
-            $btn.addClass("is-spinning");
-            shuffleBtnTimer = setTimeout(() => {
-                $btn.removeClass("is-spinning");
-            }, 380);
-        }
-        renderSpotlightCards(!reduced);
-    });
+    // Rotasi otomatis setiap kali halaman di-refresh
+    renderSpotlightCards();
 
     // 4. NON-BLOCKING SKELETON TRANSITION
     window.addEventListener('pageshow', function(e) {
@@ -1430,6 +1362,53 @@ $(document).ready(function() {
         return false;
     }
 
+    function assignCardViewTransitionNames($cards) {
+        $cards.each(function(idx) {
+            if (!this.dataset.vtId) {
+                this.dataset.vtId = `rec-card-${idx}`;
+            }
+            this.style.viewTransitionName = this.dataset.vtId;
+        });
+    }
+
+    function clearCardViewTransitionNames($cards) {
+        $cards.each(function() {
+            this.style.viewTransitionName = '';
+        });
+    }
+
+    function applyGridChange(updateFn) {
+        const $cards = $(".rec-grid .rec-card");
+        if (
+            typeof document.startViewTransition !== "function" ||
+            isReducedMotionPreferred() ||
+            $cards.length === 0
+        ) {
+            updateFn(true);
+            return;
+        }
+
+        assignCardViewTransitionNames($cards);
+        let transition = null;
+        try {
+            transition = document.startViewTransition(() => {
+                updateFn(false);
+            });
+        } catch (err) {
+            clearCardViewTransitionNames($cards);
+            updateFn(true);
+            return;
+        }
+
+        if (transition && transition.finished && typeof transition.finished.finally === "function") {
+            transition.finished.finally(() => {
+                clearCardViewTransitionNames($cards);
+            });
+        } else {
+            clearCardViewTransitionNames($cards);
+        }
+    }
+
     function syncCardsVisibility(animate = true) {
         clearStaggerTimers();
         let genreVal = $("#filter-genre").val() ? $("#filter-genre").val().toLowerCase() : "all";
@@ -1443,6 +1422,9 @@ $(document).ready(function() {
             if (matchesCardFilters($card, genreVal, priceVal)) {
                 if (isFilterActive || isExpandedAll || matchedIndex < INITIAL_VISIBLE_LIMIT) {
                     $card.removeClass("extra-card").addClass("is-visible").stop(true, true).css("display", "");
+                    if (!animate) {
+                        $card.removeClass("stagger-anim").addClass("show");
+                    }
                 } else {
                     $card.addClass("extra-card").stop(true, true).css("display", "none");
                     hiddenExtraCount++;
@@ -1491,9 +1473,11 @@ $(document).ready(function() {
     }
 
     $(document).on("click", "#reset-filters-btn", function() {
-        $("#filter-genre").val("all");
-        $("#filter-price").val("all");
-        syncCardsVisibility(true);
+        applyGridChange((shouldAnimate) => {
+            $("#filter-genre").val("all");
+            $("#filter-price").val("all");
+            syncCardsVisibility(shouldAnimate);
+        });
         $("#filter-genre").trigger("focus");
     });
 
@@ -1518,12 +1502,16 @@ $(document).ready(function() {
                 return valB - valA;
             }
         });
-        $.each(cards, function(index, card) { grid.append(card); });
-        syncCardsVisibility(true);
+        applyGridChange((shouldAnimate) => {
+            $.each(cards, function(index, card) { grid.append(card); });
+            syncCardsVisibility(shouldAnimate);
+        });
     });
 
     function applyFilters() {
-        syncCardsVisibility(true);
+        applyGridChange((shouldAnimate) => {
+            syncCardsVisibility(shouldAnimate);
+        });
     }
 
     $("#filter-genre, #filter-price").on("change", applyFilters);
@@ -2082,7 +2070,7 @@ $(document).ready(function() {
 
         if (isReducedMotion) {
             $pctEl.text(targetVal.toFixed(1) + '%');
-            $barEl.css('width', Math.min(targetVal, 100) + '%');
+            $barEl.css('transform', `scaleX(${Math.max(0, Math.min(targetVal, 100)) / 100})`);
             return;
         }
 
@@ -2091,7 +2079,7 @@ $(document).ready(function() {
         let startTime = null;
 
         $pctEl.text('0.0%');
-        $barEl.css('width', '0%');
+        $barEl.css('transform', 'scaleX(0)');
 
         function step(timestamp) {
             if (!startTime) startTime = timestamp;
@@ -2099,14 +2087,14 @@ $(document).ready(function() {
             let currentVal = startVal + progress * (targetVal - startVal);
 
             $pctEl.text(currentVal.toFixed(1) + '%');
-            $barEl.css('width', Math.min(currentVal, 100) + '%');
+            $barEl.css('transform', `scaleX(${Math.max(0, Math.min(currentVal, 100)) / 100})`);
 
             if (progress < 1) {
                 similarityRafId = requestAnimationFrame(step);
             } else {
                 similarityRafId = null;
                 $pctEl.text(targetVal.toFixed(1) + '%');
-                $barEl.css('width', Math.min(targetVal, 100) + '%');
+                $barEl.css('transform', `scaleX(${Math.max(0, Math.min(targetVal, 100)) / 100})`);
             }
         }
 

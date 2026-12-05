@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.27">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.29">
     <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.17"></script>
 
     {% if json_ld %}
@@ -175,34 +175,31 @@
                             <span class="pulse-dot"></span>
                             <span data-i18n="hero-showcase-badge">Live Catalog Spotlight</span>
                         </div>
-                        <button id="shuffle-spotlight-btn" type="button" class="hero-shuffle-btn" title="Acak game pilihan" aria-label="Acak game pilihan" data-i18n-title="shuffle-spotlight-title" data-i18n-aria-label="shuffle-spotlight-aria">
-                            <i class="fas fa-sync-alt" aria-hidden="true"></i>
-                        </button>
                     </div>
                     
                     <!-- Floating Mini Game Cards (Rotates on Refresh) -->
                     <div class="hero-preview-stack" id="hero-preview-stack">
-                        <a href="/?q=Elden+Ring" class="preview-mini-card p-card-1" title="Cari rekomendasi Elden Ring" data-spotlight-game="Elden Ring">
+                        <a href="/?q=Baldur%27s+Gate+3" class="preview-mini-card p-card-1" title="Cari rekomendasi Baldur's Gate 3" data-spotlight-game="Baldur's Gate 3">
                             <div class="p-card-thumb">
-                                <img src="https://cdn.akamai.steamstatic.com/steam/apps/1245620/capsule_231x87.jpg" alt="Elden Ring" loading="lazy" width="90" height="34" data-fallback-class="img-error">
+                                <img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1086940/48a2fcbda8565bb45025e98fd8ebde8a7203f6a0/header.jpg?t=1777363040" alt="Baldur's Gate 3" loading="lazy" width="90" height="34" data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/1086940/capsule_231x87.jpg" data-fallback-class="img-error">
                             </div>
                             <div class="p-card-details">
-                                <span class="p-card-title">Elden Ring</span>
+                                <span class="p-card-title">Baldur's Gate 3</span>
                                 <div class="p-card-meta">
-                                    <span class="p-card-tag">Action RPG</span>
+                                    <span class="p-card-tag">Party-Based RPG</span>
                                     <span class="p-card-arrow"><i class="fas fa-arrow-right" aria-hidden="true"></i></span>
                                 </div>
                             </div>
                         </a>
 
-                        <a href="/?q=Cyberpunk+2077" class="preview-mini-card p-card-2" title="Cari rekomendasi Cyberpunk 2077" data-spotlight-game="Cyberpunk 2077">
+                        <a href="/?q=The+Witcher+3%3A+Wild+Hunt" class="preview-mini-card p-card-2" title="Cari rekomendasi The Witcher 3: Wild Hunt" data-spotlight-game="The Witcher 3: Wild Hunt">
                             <div class="p-card-thumb">
-                                <img src="https://cdn.akamai.steamstatic.com/steam/apps/1091500/capsule_231x87.jpg" alt="Cyberpunk 2077" loading="lazy" width="90" height="34" data-fallback-class="img-error">
+                                <img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/292030/ad9240e088f953a84aee814034c50a6a92bf4516/header.jpg?t=1768303991" alt="The Witcher 3: Wild Hunt" loading="lazy" width="90" height="34" data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/292030/capsule_231x87.jpg" data-fallback-class="img-error">
                             </div>
                             <div class="p-card-details">
-                                <span class="p-card-title">Cyberpunk 2077</span>
+                                <span class="p-card-title">The Witcher 3: Wild Hunt</span>
                                 <div class="p-card-meta">
-                                    <span class="p-card-tag">Cyberpunk Open World</span>
+                                    <span class="p-card-tag">Story-Rich RPG</span>
                                     <span class="p-card-arrow"><i class="fas fa-arrow-right" aria-hidden="true"></i></span>
                                 </div>
                             </div>
@@ -210,7 +207,7 @@
 
                         <a href="/?q=Hades" class="preview-mini-card p-card-3" title="Cari rekomendasi Hades" data-spotlight-game="Hades">
                             <div class="p-card-thumb">
-                                <img src="https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg" alt="Hades" loading="lazy" width="90" height="34" data-fallback-class="img-error">
+                                <img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1145360/header.jpg?t=1758127023" alt="Hades" loading="lazy" width="90" height="34" data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg" data-fallback-class="img-error">
                             </div>
                             <div class="p-card-details">
                                 <span class="p-card-title">Hades</span>
@@ -439,7 +436,7 @@
                             {% else %}
                                 {% set badge_class = "badge-match-low" %}
                             {% endif %}
-                            <span class="match-badge {{ badge_class }}">{% if not is_sparse_match %}Cocok {% endif %}<span class="match-val">{{ "%.1f"|format(sim) }}</span>%</span>
+                            <span class="match-badge {{ badge_class }}"><span class="match-val">{{ "%.1f"|format(sim) }}</span>%</span>
                             
                         </div>
                         <div class="rec-card-body">
@@ -637,6 +634,6 @@
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.25"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.27"></script>
 </body>
 </html>
