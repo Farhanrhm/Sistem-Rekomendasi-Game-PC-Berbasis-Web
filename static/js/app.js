@@ -152,12 +152,22 @@ const i18nDict = {
         "hero-sub": "Mesin pencocokan berbasis TF-IDF &amp; Cosine Similarity dari metadata 26.000+ katalog Steam.",
         "search-placeholder": "Contoh: Elden Ring, Palworld...",
         "mini-search-placeholder": "Cari game...",
+        "mini-search-submit-aria": "Cari game",
         "search-btn": "Temukan",
+        "theme-btn-title": "Ganti Tema Mode",
+        "theme-btn-aria": "Ganti Tema",
+        "lang-btn-title": "Ganti Bahasa ke Inggris",
+        "lang-btn-aria": "Ganti Bahasa",
+        "top-n-title": "Jumlah Rekomendasi",
+        "top-n-aria": "Jumlah Rekomendasi",
+        "info-btn-title": "Cara Kerja Sistem",
+        "info-btn-aria": "Cara Kerja Sistem",
         "history-label": "Terakhir Dicari:",
         "hist-delete-title": "Hapus dari riwayat",
         "hist-delete-aria": "Hapus {query}",
         "hist-clear-title": "Bersihkan semua riwayat pencarian",
         "hist-clear-aria": "Bersihkan semua riwayat",
+        "spotlight-card-title": "Cari rekomendasi {title}",
         "suggestion-title": "Coba salah satu game populer berikut:",
         "analysis-result": "Hasil Analisis",
         "main-game": "Main Game",
@@ -170,6 +180,11 @@ const i18nDict = {
         "open-steam": "Buka di Steam",
         "similar-rec": "Rekomendasi Serupa",
         "share-btn": "Share",
+        "share-btn-title": "Salin Link Hasil",
+        "share-btn-aria": "Salin Link Hasil",
+        "filter-genre-aria": "Filter genre",
+        "filter-price-aria": "Filter harga",
+        "sort-grid-aria": "Urutkan rekomendasi",
         "genre-all": "Semua Genre",
         "price-all": "Semua Harga",
         "price-free": "Gratis (Free to Play)",
@@ -194,7 +209,9 @@ const i18nDict = {
         "modal-step2": "<strong>Pemberian Nilai Kata:</strong> Sistem mencari kata kunci unik dari sebuah game yang paling membedakannya dari game lain.",
         "modal-step3": "<strong>Pencocokan Kemiripan:</strong> Sistem menghitung seberapa mirip kata kunci game target dengan ribuan game lain di sistem kami untuk menemukan kecocokan terbaik.",
         "modal-note": "*Persentase Kecocokan menunjukkan seberapa identik elemen cerita, mekanik, dan atmosfer game dibandingkan dengan judul pencarian Anda.",
-        "rating-na": "<i class=\"fas fa-minus-circle\" style=\"color: var(--text-3);\"></i> N/A (Belum ada ulasan yang cukup)",
+        "rating-na": "<i class=\"fas fa-minus-circle rating-icon-na\" aria-hidden=\"true\"></i> N/A (Belum ada ulasan yang cukup)",
+        "search-empty-error": "Ketik judul game terlebih dahulu sebelum mencari.",
+        "reset-filter-btn": "Atur Ulang Filter",
         "reviews-unit": "ulasan",
         "xai-title": "Penjelasan Rekomendasi (XAI)",
         "load-more-btn": "Tampilkan Lebih Banyak",
@@ -215,6 +232,9 @@ const i18nDict = {
         "similarity-tooltip": "Skor ini dihitung menggunakan Cosine Similarity dari fitur game (genre, tag, deskripsi). Semakin tinggi persentasenya, semakin mirip dengan game referensimu.",
         "no-other-matches": "Tidak ada kecocokan tambahan",
         "gmodal-copy-btn": "Salin Link Game",
+        "gmodal-copy-title": "Salin Link Game Ini",
+        "scroll-top-title": "Kembali ke atas",
+        "scroll-top-aria": "Kembali ke atas",
         "copied-text": "Tersalin!",
         "autocorrect-notice": "Hasil untuk '{actual}' (dikoreksi dari '{query}')",
         "error-not-found": "Game '{game_name}' tidak ditemukan dalam sistem kami.",
@@ -231,12 +251,22 @@ const i18nDict = {
         "hero-showcase-hint": "Click card to explore instant recommendations",
         "search-placeholder": "e.g., Elden Ring, Palworld...",
         "mini-search-placeholder": "Search game...",
+        "mini-search-submit-aria": "Search game",
         "search-btn": "Discover",
+        "theme-btn-title": "Switch Theme Mode",
+        "theme-btn-aria": "Switch Theme",
+        "lang-btn-title": "Switch Language to Indonesian",
+        "lang-btn-aria": "Switch Language",
+        "top-n-title": "Recommendation Count",
+        "top-n-aria": "Recommendation Count",
+        "info-btn-title": "How It Works",
+        "info-btn-aria": "How It Works",
         "history-label": "Recently Searched:",
         "hist-delete-title": "Remove from history",
         "hist-delete-aria": "Remove {query}",
         "hist-clear-title": "Clear all search history",
         "hist-clear-aria": "Clear all history",
+        "spotlight-card-title": "Find recommendations for {title}",
         "suggestion-title": "Try one of these popular games instead:",
         "analysis-result": "Analysis Results",
         "main-game": "Main Game",
@@ -249,6 +279,11 @@ const i18nDict = {
         "open-steam": "Open on Steam",
         "similar-rec": "Similar Recommendations",
         "share-btn": "Share",
+        "share-btn-title": "Copy Result Link",
+        "share-btn-aria": "Copy Result Link",
+        "filter-genre-aria": "Filter by genre",
+        "filter-price-aria": "Filter by price",
+        "sort-grid-aria": "Sort recommendations",
         "genre-all": "All Genres",
         "price-all": "All Prices",
         "price-free": "Free to Play",
@@ -273,7 +308,9 @@ const i18nDict = {
         "modal-step2": "<strong>Keyword Weighting:</strong> Identifies unique keywords of a game that distinguish it most from other games.",
         "modal-step3": "<strong>Similarity Matching:</strong> Calculates how similar the target game keywords are to thousands of other games in our system to find the best match.",
         "modal-note": "*Match Percentage reflects how identical the story elements, mechanics, and atmosphere are compared to your search title.",
-        "rating-na": "<i class=\"fas fa-minus-circle\" style=\"color: var(--text-3);\"></i> N/A (Not enough reviews yet)",
+        "rating-na": "<i class=\"fas fa-minus-circle rating-icon-na\" aria-hidden=\"true\"></i> N/A (Not enough reviews yet)",
+        "search-empty-error": "Enter a game title before searching.",
+        "reset-filter-btn": "Reset Filters",
         "reviews-unit": "reviews",
         "xai-title": "Recommendation Explanation (XAI)",
         "load-more-btn": "Load More",
@@ -294,6 +331,9 @@ const i18nDict = {
         "similarity-tooltip": "This score is calculated using Cosine Similarity across game features (genre, tags, description). Higher percentage means more similar to your reference game.",
         "no-other-matches": "No additional matches found",
         "gmodal-copy-btn": "Copy Game Link",
+        "gmodal-copy-title": "Copy This Game Link",
+        "scroll-top-title": "Scroll to top",
+        "scroll-top-aria": "Scroll to top",
         "copied-text": "Copied!",
         "autocorrect-notice": "Showing results for '{actual}' (corrected from '{query}')",
         "error-not-found": "Game '{game_name}' was not found in our system.",
@@ -442,6 +482,15 @@ function updateDOMText(lang, isInitialLoad = false) {
     $('.hist-chip-del').each(function() {
         const q = $(this).attr('data-query') || '';
         $(this).attr('title', delTitle).attr('aria-label', delAriaTpl.replace('{query}', q));
+    });
+
+    const spotlightTipTpl = getI18nValue(safeLang, 'spotlight-card-title')
+        || (safeLang === 'en' ? 'Find recommendations for {title}' : 'Cari rekomendasi {title}');
+    $('.preview-mini-card[data-spotlight-game]').each(function() {
+        const gTitle = $(this).attr('data-spotlight-game') || '';
+        if (gTitle) {
+            $(this).attr('title', spotlightTipTpl.replace('{title}', gTitle));
+        }
     });
 
     $('[data-i18n-placeholder]').each(function() {
@@ -613,9 +662,6 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
 
     function submitSelectedTitle(selectedTitle) {
         inputEl.value = selectedTitle;
-        if (typeof window.saveSearchHistory === "function") {
-            window.saveSearchHistory(selectedTitle);
-        }
         hideMenu();
         const form = inputEl.closest("form");
         if (form) {
@@ -840,6 +886,12 @@ $(document).ready(function() {
     // 2. STAGGERED FADE-IN ANIMATION FOR RECOMMENDATION CARDS
     let staggerTimers = [];
 
+    function isReducedMotionPreferred() {
+        return Boolean(
+            window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        );
+    }
+
     function clearStaggerTimers() {
         staggerTimers.forEach(id => clearTimeout(id));
         staggerTimers = [];
@@ -848,6 +900,10 @@ $(document).ready(function() {
     function triggerStaggeredFadeIn() {
         clearStaggerTimers();
         const $cards = $(".rec-grid .rec-card:visible");
+        if (isReducedMotionPreferred()) {
+            $cards.addClass("is-visible show").removeClass("stagger-anim");
+            return;
+        }
         $cards.addClass("is-visible").removeClass("show").addClass("stagger-anim");
         $cards.each(function(index) {
             const $card = $(this);
@@ -951,8 +1007,7 @@ $(document).ready(function() {
         clearBtn.setAttribute('aria-label', clearAria);
 
         const trashIcon = document.createElement('i');
-        trashIcon.className = 'fas fa-trash-alt';
-        trashIcon.style.fontSize = '0.65rem';
+        trashIcon.className = 'fas fa-trash-alt hist-clear-icon';
         trashIcon.setAttribute('aria-hidden', 'true');
 
         const clearSpan = document.createElement('span');
@@ -963,6 +1018,14 @@ $(document).ready(function() {
         clearBtn.appendChild(clearSpan);
         containerEl.appendChild(clearBtn);
     }
+    function recordValidatedSearchHistory() {
+        if ($('.error-empty-state, .error-msg').length > 0) return;
+        const validatedTitle = ($('#share-btn').attr('data-share-title') || '').trim();
+        if (validatedTitle) {
+            saveSearchHistory(validatedTitle);
+        }
+    }
+    recordValidatedSearchHistory();
     renderHistory();
 
     // Hapus single history item
@@ -972,7 +1035,15 @@ $(document).ready(function() {
         const targetQuery = $(this).attr('data-query') || '';
         const history = readSearchHistory().filter(item => item.toLowerCase() !== targetQuery.toLowerCase());
         safeStorageSet('lf-history', JSON.stringify(history));
-        renderHistory();
+        function recordValidatedSearchHistory() {
+        if ($('.error-empty-state, .error-msg').length > 0) return;
+        const validatedTitle = ($('#share-btn').attr('data-share-title') || '').trim();
+        if (validatedTitle) {
+            saveSearchHistory(validatedTitle);
+        }
+    }
+    recordValidatedSearchHistory();
+    renderHistory();
     });
 
     // Hapus seluruh history
@@ -980,7 +1051,15 @@ $(document).ready(function() {
         e.preventDefault();
         e.stopPropagation();
         safeStorageRemove('lf-history');
-        renderHistory();
+        function recordValidatedSearchHistory() {
+        if ($('.error-empty-state, .error-msg').length > 0) return;
+        const validatedTitle = ($('#share-btn').attr('data-share-title') || '').trim();
+        if (validatedTitle) {
+            saveSearchHistory(validatedTitle);
+        }
+    }
+    recordValidatedSearchHistory();
+    renderHistory();
     });
 
     // =========================================================================
@@ -1087,13 +1166,17 @@ $(document).ready(function() {
         const $stack = $("#hero-preview-stack");
         if ($stack.length === 0) return;
 
+        const activeLang = normalizeLang(safeStorageGet('lf-lang') || currentLang);
+        const tipTpl = getI18nValue(activeLang, 'spotlight-card-title')
+            || (activeLang === 'en' ? 'Find recommendations for {title}' : 'Cari rekomendasi {title}');
         const selectedGames = getRandomSpotlightGames(3);
         const cardHtmls = selectedGames.map((g, idx) => {
             let safeTitle = escapeHtml(g.title);
             let safeTag = escapeHtml(g.tag);
+            let safeCardTitle = escapeHtml(tipTpl.replace('{title}', g.title));
             let queryParam = encodeURIComponent(g.title);
             return `
-                <a href="/?q=${queryParam}" class="preview-mini-card p-card-${idx + 1}" title="Cari rekomendasi ${safeTitle}">
+                <a href="/?q=${queryParam}" class="preview-mini-card p-card-${idx + 1}" title="${safeCardTitle}" data-spotlight-game="${safeTitle}">
                     <div class="p-card-thumb">
                         <img src="${g.img}" alt="${safeTitle}" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                     </div>
@@ -1101,7 +1184,7 @@ $(document).ready(function() {
                         <span class="p-card-title">${safeTitle}</span>
                         <div class="p-card-meta">
                             <span class="p-card-tag">${safeTag}</span>
-                            <span class="p-card-arrow"><i class="fas fa-arrow-right"></i></span>
+                            <span class="p-card-arrow"><i class="fas fa-arrow-right" aria-hidden="true"></i></span>
                         </div>
                     </div>
                 </a>
@@ -1133,42 +1216,66 @@ $(document).ready(function() {
         }
     });
 
-    $('form').on('submit', function() {
+    const $heroValidationHint = $("#search-validation-hint");
+    $("#game_input, #mini-search-input").on("input", function() {
+        if ($(this).val().trim() !== "") {
+            $(this).removeAttr("aria-invalid");
+            if (this.id === "game_input") {
+                $heroValidationHint.prop("hidden", true);
+                $(this).closest(".search-wrap").removeClass("has-validation-error");
+            }
+        }
+    });
+
+    $('form').on('submit', function(e) {
         let $form = $(this);
         let $queryInput = $form.find('input[name="game_title"], input[name="q"]').first();
         let query = ($queryInput.val() || "").trim();
-        if (query !== "") {
-            saveSearchHistory(query);
-
-            let $topNInput = $form.find('select[name="top_n"], input[name="top_n"]').first();
-            let rawTopN = parseInt($topNInput.val(), 10) || parseInt($("#top_n_select").val(), 10) || 12;
-            let topNVal = Math.min(Math.max(Number.isFinite(rawTopN) ? rawTopN : 12, 1), 24);
-
-            $(".container").fadeOut(180, function() {
-                let skeletonCardHtml = `
-                    <div class="skeleton-card-wrapper" style="background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; padding: 0.9rem; display: flex; flex-direction: column; gap: 10px; height: 320px;">
-                        <div class="skeleton" style="width: 100%; height: 120px; border-radius: var(--r-sm);"></div>
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <div class="skeleton" style="width: 60%; height: 16px;"></div>
-                            <div class="skeleton" style="width: 25%; height: 16px;"></div>
-                        </div>
-                        <div class="skeleton" style="width: 85%; height: 14px;"></div>
-                        <div class="skeleton" style="width: 100%; height: 40px; margin-top: 6px;"></div>
-                        <div class="skeleton" style="width: 100%; height: 32px; margin-top: auto; border-radius: var(--r-sm);"></div>
-                    </div>
-                `;
-                let skeletonHtml = `
-                    <div class="skeleton skeleton-spotlight" style="height: 200px; margin-bottom: 2rem; border-radius: var(--r-lg);"></div>
-                    <div class="section-header" style="margin-bottom: 1.5rem;"><span class="skeleton" style="width: 180px; height: 24px;"></span></div>
-                    <div class="rec-grid">
-                        ${Array(topNVal).fill(skeletonCardHtml).join('')}
-                    </div>
-                `;
-                $(this).html(skeletonHtml).fadeIn(250);
-            });
-
-            $("#loading-overlay").css("display", "flex").hide().fadeIn(250);
+        if (query === "") {
+            e.preventDefault();
+            $queryInput.attr("aria-invalid", "true");
+            if ($form.attr("id") === "hero-search-form") {
+                const errText = getI18nValue(currentLang, 'search-empty-error')
+                    || 'Ketik judul game terlebih dahulu sebelum mencari.';
+                $heroValidationHint.text(errText).prop("hidden", false);
+                $form.find(".search-wrap").addClass("has-validation-error");
+            }
+            $queryInput.trigger("focus");
+            return;
         }
+        $queryInput.removeAttr("aria-invalid");
+        $heroValidationHint.prop("hidden", true);
+        $form.find(".search-wrap").removeClass("has-validation-error");
+
+        let $topNInput = $form.find('select[name="top_n"], input[name="top_n"]').first();
+        let rawTopN = parseInt($topNInput.val(), 10) || parseInt($("#top_n_select").val(), 10) || 12;
+        let topNVal = Math.min(Math.max(Number.isFinite(rawTopN) ? rawTopN : 12, 1), 24);
+        const fadeMs = isReducedMotionPreferred() ? 0 : 180;
+
+        $(".container").fadeOut(fadeMs, function() {
+            let skeletonCardHtml = `
+                <div class="skeleton-card-wrapper">
+                    <div class="skeleton skeleton-card-img"></div>
+                    <div class="skeleton-card-row">
+                        <div class="skeleton skeleton-line-lg"></div>
+                        <div class="skeleton skeleton-line-sm"></div>
+                    </div>
+                    <div class="skeleton skeleton-line-md"></div>
+                    <div class="skeleton skeleton-line-desc"></div>
+                    <div class="skeleton skeleton-card-btn"></div>
+                </div>
+            `;
+            let skeletonHtml = `
+                <div class="skeleton skeleton-spotlight"></div>
+                <div class="section-header skeleton-section-header"><span class="skeleton skeleton-section-title"></span></div>
+                <div class="rec-grid">
+                    ${Array(topNVal).fill(skeletonCardHtml).join('')}
+                </div>
+            `;
+            $(this).html(skeletonHtml).fadeIn(isReducedMotionPreferred() ? 0 : 250);
+        });
+
+        $("#loading-overlay").css("display", "flex").hide().fadeIn(isReducedMotionPreferred() ? 0 : 250);
     });
 
     // 5. CLIENT-SIDE SORTING, FILTERING & LOAD MORE SYNCHRONIZATION
@@ -1229,21 +1336,32 @@ $(document).ready(function() {
         if (matchedIndex === 0) {
             const emptyText = getI18nValue(currentLang, 'empty-filter-msg')
                 || 'Tidak ada game rekomendasi yang cocok dengan kombinasi filter ini.';
+            const resetLabel = getI18nValue(currentLang, 'reset-filter-btn')
+                || (currentLang === 'en' ? 'Reset Filters' : 'Atur Ulang Filter');
             if ($("#empty-filter-msg").length === 0) {
                 $(".rec-grid").after(
-                    `<div id="empty-filter-msg" style="text-align: center; padding: 2rem; color: var(--text-2); background: var(--bg-elevated); border-radius: var(--r-md); border: 1px dashed var(--border-md); margin-top: 1rem;">` +
-                    `<i class="fas fa-filter" aria-hidden="true" style="font-size: 2rem; color: var(--text-3); margin-bottom: 0.5rem; display: block;"></i> ` +
-                    `<span data-i18n="empty-filter-msg">${escapeHtml(emptyText)}</span>` +
+                    `<div id="empty-filter-msg" class="empty-filter-box" role="status">` +
+                    `<i class="fas fa-filter empty-filter-icon" aria-hidden="true"></i>` +
+                    `<p class="empty-filter-text" data-i18n="empty-filter-msg">${escapeHtml(emptyText)}</p>` +
+                    `<button type="button" id="reset-filters-btn" class="empty-filter-reset-btn" data-i18n="reset-filter-btn">${escapeHtml(resetLabel)}</button>` +
                     `</div>`
                 );
             } else {
                 $("#empty-filter-msg").find('[data-i18n="empty-filter-msg"]').text(emptyText);
+                $("#empty-filter-msg").find('[data-i18n="reset-filter-btn"]').text(resetLabel);
                 $("#empty-filter-msg").show();
             }
         } else {
             $("#empty-filter-msg").hide();
         }
     }
+
+    $(document).on("click", "#reset-filters-btn", function() {
+        $("#filter-genre").val("all");
+        $("#filter-price").val("all");
+        syncCardsVisibility(true);
+        $("#filter-genre").trigger("focus");
+    });
 
     $("#sort-grid").on("change", function() {
         let sortBy = $(this).val();
@@ -1320,12 +1438,12 @@ $(document).ready(function() {
 
         copyTextToClipboard(currentUrl).then(() => {
             clearTimeout(shareBtnTimer);
+            btn.addClass("is-copied");
             btn.html(`<i class="fas fa-check" aria-hidden="true"></i> <span>${escapeHtml(copiedText)}</span>`);
-            btn.css({"background": "var(--gold)", "color": "var(--gold-ink)"});
             shareBtnTimer = setTimeout(() => {
                 const shareLabel = getI18nValue(currentLang, 'share-btn') || 'Share';
+                btn.removeClass("is-copied");
                 btn.html(`<i class="fas fa-link" aria-hidden="true"></i> <span data-i18n="share-btn">${escapeHtml(shareLabel)}</span>`);
-                btn.css({"background": "transparent", "color": "var(--gold)"});
             }, 1500);
         }).catch(() => {
             let promptMsg = (currentLang === 'en') ? 'Copy this link:' : 'Salin link berikut:';
@@ -1451,7 +1569,7 @@ $(document).ready(function() {
         const $panel = $("#content-bobot");
         const willExpand = $btn.attr("aria-expanded") !== "true";
         $btn.attr("aria-expanded", String(willExpand));
-        $panel.stop(true, true).slideToggle(300, function() {
+        $panel.stop(true, true).slideToggle(isReducedMotionPreferred() ? 0 : 300, function() {
             $btn.attr("aria-expanded", String($panel.is(":visible")));
         });
         $btn.find(".toggle-icon").toggleClass("rotate", willExpand);
@@ -1508,7 +1626,7 @@ $(document).ready(function() {
     function renderFeatureList(featuresObj, isTop = true) {
         let emptyMsgKey = 'no-other-matches';
         let emptyMsg = (i18nDict[currentLang] && i18nDict[currentLang][emptyMsgKey]) ? i18nDict[currentLang][emptyMsgKey] : 'Tidak ada kecocokan tambahan';
-        let emptyHtml = `<div style="color: var(--text-3); font-style: italic; font-size: 0.78rem;" data-i18n="${emptyMsgKey}">${emptyMsg}</div>`;
+        let emptyHtml = `<div class="xai-empty-msg" data-i18n="${emptyMsgKey}">${escapeHtml(emptyMsg)}</div>`;
 
         if (!featuresObj) return emptyHtml;
         let items = [];
@@ -1539,14 +1657,14 @@ $(document).ready(function() {
             let parsedPct = Number(item.pct);
             let hasPct = (item.pct !== null && item.pct !== undefined && Number.isFinite(parsedPct) && parsedPct > 0);
             let badgeClass = hasPct ? 'xai-badge-with-score' : 'xai-badge-no-score';
-            let pctText = hasPct 
-                ? ` <span class="badge-pct" style="opacity: 0.9; font-size: 0.85em; font-weight: 600; margin-left: 4px;">· ${Math.round(parsedPct)}%</span>` 
+            let pctText = hasPct
+                ? ` <span class="badge-pct">&middot; ${Math.round(parsedPct)}%</span>`
                 : '';
             return `<span class="${badgeClass}">${label}${pctText}</span>`;
         }
 
         if (isTop || items.length <= 4) {
-            let html = '<div class="xai-badge-group" style="display: flex; flex-wrap: wrap; gap: 6px;">';
+            let html = '<div class="xai-badge-group">';
             items.forEach(item => {
                 html += buildBadgeHtml(item);
             });
@@ -1557,14 +1675,14 @@ $(document).ready(function() {
             let hiddenItems = items.slice(4);
             let hiddenCount = hiddenItems.length;
 
-            let html = '<div class="xai-badge-group" style="display: flex; flex-wrap: wrap; gap: 6px;">';
+            let html = '<div class="xai-badge-group">';
             initialItems.forEach(item => {
                 html += buildBadgeHtml(item);
             });
             html += '</div>';
 
-            html += `<div class="xai-badge-group-extra" style="display: none; margin-top: 6px;" data-hidden-count="${hiddenCount}">`;
-            html += '<div class="xai-badge-group" style="display: flex; flex-wrap: wrap; gap: 6px;">';
+            html += `<div class="xai-badge-group-extra" style="display: none;" data-hidden-count="${hiddenCount}">`;
+            html += '<div class="xai-badge-group">';
             hiddenItems.forEach(item => {
                 html += buildBadgeHtml(item);
             });
@@ -1572,9 +1690,9 @@ $(document).ready(function() {
             html += '</div>';
 
             let btnText = (currentLang === 'en') ? `Show All (${hiddenCount} more)` : `Tampilkan Semua (${hiddenCount} lainnya)`;
-            html += `<button type="button" class="btn-toggle-other-features" style="background: none; border: none; color: var(--gold); font-size: 0.75rem; padding: 4px 0 0 0; margin-top: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-weight: 500; transition: color 0.2s ease;">
+            html += `<button type="button" class="btn-toggle-other-features">
                 <span class="toggle-text">${btnText}</span>
-                <i class="fas fa-chevron-down" style="font-size: 0.65rem; transition: transform 0.25s ease-out;"></i>
+                <i class="fas fa-chevron-down toggle-chevron" aria-hidden="true"></i>
             </button>`;
 
             return html;
@@ -1588,15 +1706,16 @@ $(document).ready(function() {
         let chevron = btn.find('i');
         let textSpan = btn.find('.toggle-text');
         let hiddenCount = extraContainer.attr('data-hidden-count');
+        const slideMs = isReducedMotionPreferred() ? 0 : 220;
 
         if (extraContainer.is(':visible')) {
-            extraContainer.slideUp(220);
-            chevron.css('transform', 'rotate(0deg)');
+            extraContainer.slideUp(slideMs);
+            chevron.removeClass('is-expanded');
             let showText = (currentLang === 'en') ? `Show All (${hiddenCount} more)` : `Tampilkan Semua (${hiddenCount} lainnya)`;
             textSpan.text(showText);
         } else {
-            extraContainer.slideDown(220);
-            chevron.css('transform', 'rotate(180deg)');
+            extraContainer.slideDown(slideMs);
+            chevron.addClass('is-expanded');
             let hideText = (currentLang === 'en') ? `Show Less` : `Sembunyikan`;
             textSpan.text(hideText);
         }
@@ -1698,10 +1817,17 @@ $(document).ready(function() {
             : '';
         const safePrimaryUrl = isSafeSteamImageUrl(data.image)
             ? data.image.trim()
-            : (safeAppId ? `https://cdn.akamai.steamstatic.com/steam/apps/${safeAppId}/header.jpg` : '');
+            : safeFallbackUrl;
 
         if (gmodalImg) {
             delete gmodalImg.dataset.fallbackApplied;
+            delete gmodalImg.dataset.fallbackTerminated;
+            gmodalImg.classList.remove('img-error');
+            if (gmodalImg.parentElement) {
+                gmodalImg.parentElement.classList.remove('has-img-error');
+            }
+            gmodalImg.setAttribute('alt', data.name || '');
+
             if (safeFallbackUrl) {
                 gmodalImg.setAttribute('data-fallback-src', safeFallbackUrl);
             } else {
@@ -1711,10 +1837,16 @@ $(document).ready(function() {
                 gmodalImg.setAttribute('src', safePrimaryUrl);
             } else {
                 gmodalImg.removeAttribute('src');
+                gmodalImg.dataset.fallbackTerminated = 'true';
+                gmodalImg.classList.add('img-error');
+                if (gmodalImg.parentElement) {
+                    gmodalImg.parentElement.classList.add('has-img-error');
+                }
             }
         }
         $('#gmodal-title').text(data.name);
-        $('#gmodal-match').text(data.simPct + '%').attr('class', 'match-badge ' + matchInfo.badgeClass);
+        $('#gmodal-match').text(data.simPct + '%').attr('class', 'match-badge gmodal-match-badge ' + matchInfo.badgeClass);
+        $('#gmodal-similarity-box').toggleClass('is-sparse-match', Boolean(data.isSparseMatch));
 
         $('#gmodal-match-pct').text(data.simPct + '%');
         $('#gmodal-cosine-score').text(`(Cosine: ${data.cosineScore})`);
@@ -1841,12 +1973,12 @@ $(document).ready(function() {
 
         copyTextToClipboard(currentUrl).then(() => {
             clearTimeout(gmodalCopyTimer);
-            btn.html(`<i class="fas fa-check" aria-hidden="true" style="transform: scale(1.1); transition: transform 0.2s ease;"></i> <span>${escapeHtml(copiedText)}</span>`);
-            btn.css({"background": "var(--gold)", "color": "var(--gold-ink)", "border-color": "var(--gold)"});
+            btn.addClass("is-copied");
+            btn.html(`<i class="fas fa-check" aria-hidden="true"></i> <span>${escapeHtml(copiedText)}</span>`);
             gmodalCopyTimer = setTimeout(() => {
                 const originalBtnText = getI18nValue(currentLang, 'gmodal-copy-btn') || 'Salin Link Game';
+                btn.removeClass("is-copied");
                 btn.html(`<i class="fas fa-link" aria-hidden="true"></i> <span data-i18n="gmodal-copy-btn">${escapeHtml(originalBtnText)}</span>`);
-                btn.css({"background": "transparent", "color": "var(--gold)", "border-color": "var(--gold)"});
             }, 1500);
         }).catch(() => {
             let promptMsg = (currentLang === 'en') ? 'Copy this game link:' : 'Salin link game berikut:';
@@ -1947,6 +2079,15 @@ $(document).ready(function() {
         clearStaggerTimers();
         isExpandedAll = true;
         const $newlyRevealed = $('.rec-grid .extra-card');
+        if (isReducedMotionPreferred()) {
+            $newlyRevealed
+                .removeClass('extra-card stagger-anim')
+                .addClass('is-visible show')
+                .stop(true, true)
+                .css('display', '');
+            $('#load-more-container').hide();
+            return;
+        }
         $newlyRevealed
             .removeClass('extra-card show')
             .addClass('is-visible stagger-anim')
@@ -1974,6 +2115,10 @@ $(document).ready(function() {
     });
 
     $('#scroll-top-btn').on('click', function() {
+        if (isReducedMotionPreferred()) {
+            window.scrollTo({ top: 0, behavior: 'auto' });
+            return;
+        }
         $('html, body').animate({ scrollTop: 0 }, 400);
     });
 
@@ -2028,14 +2173,15 @@ $(document).ready(function() {
 
         $desc.toggleClass('expanded');
         const isExpanded = $desc.hasClass('expanded');
+        $btn.attr('aria-expanded', String(isExpanded));
 
         let readMoreText = (i18nDict[currentLang] && i18nDict[currentLang]['read-more']) ? i18nDict[currentLang]['read-more'] : 'Baca selengkapnya';
         let showLessText = (i18nDict[currentLang] && i18nDict[currentLang]['show-less']) ? i18nDict[currentLang]['show-less'] : 'Sembunyikan';
 
         if (isExpanded) {
-            $btn.html(`<span data-i18n="show-less">${showLessText}</span> <i class="fas fa-chevron-up" style="font-size: 0.7em;"></i>`);
+            $btn.html(`<span data-i18n="show-less">${showLessText}</span> <i class="fas fa-chevron-up btn-read-more-icon" aria-hidden="true"></i>`);
         } else {
-            $btn.html(`<span data-i18n="read-more">${readMoreText}</span> <i class="fas fa-chevron-down" style="font-size: 0.7em;"></i>`);
+            $btn.html(`<span data-i18n="read-more">${readMoreText}</span> <i class="fas fa-chevron-down btn-read-more-icon" aria-hidden="true"></i>`);
         }
     });
 });

@@ -55,9 +55,22 @@
         }
     }
 
+    function markImageBroken(img, fallbackClass, updateBg) {
+        if (img.dataset.fallbackTerminated === "true") return;
+        img.dataset.fallbackTerminated = "true";
+
+        var errorClass = (fallbackClass && SAFE_CLASS_RE.test(fallbackClass)) ? fallbackClass : "img-error";
+        img.classList.add(errorClass);
+        if (img.parentElement) {
+            img.parentElement.classList.add("has-img-error");
+            if (updateBg) {
+                img.parentElement.style.removeProperty("--bg-img");
+            }
+        }
+    }
+
     function applyImageFallback(img) {
         if (!img || img.tagName !== "IMG") return;
-        if (img.dataset.fallbackApplied === "true") return;
 
         var fallbackSrc = img.getAttribute("data-fallback-src");
         var fallbackClass = img.getAttribute("data-fallback-class");
@@ -65,16 +78,25 @@
 
         if (!fallbackSrc && !fallbackClass) return;
 
+        if (img.dataset.fallbackApplied === "true") {
+            markImageBroken(img, fallbackClass, updateBg);
+            return;
+        }
+
         img.dataset.fallbackApplied = "true";
 
         if (fallbackSrc && isSafeSteamImageUrl(fallbackSrc)) {
             var safeUrl = fallbackSrc.trim();
+            if (img.getAttribute("src") === safeUrl) {
+                markImageBroken(img, fallbackClass, updateBg);
+                return;
+            }
             img.src = safeUrl;
             if (updateBg && img.parentElement) {
                 img.parentElement.style.setProperty("--bg-img", 'url("' + safeUrl + '")');
             }
-        } else if (fallbackClass && SAFE_CLASS_RE.test(fallbackClass)) {
-            img.classList.add(fallbackClass);
+        } else {
+            markImageBroken(img, fallbackClass, updateBg);
         }
     }
 
@@ -108,7 +130,7 @@
         var imgs = document.querySelectorAll("img[data-fallback-src], img[data-fallback-class]");
         for (var i = 0; i < imgs.length; i++) {
             var img = imgs[i];
-            if (img.complete && img.naturalWidth === 0) {
+            if (img.getAttribute("src") && img.complete && img.naturalWidth === 0) {
                 applyImageFallback(img);
             }
         }

@@ -28,8 +28,8 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.21">
-    <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.16"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.24">
+    <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.17"></script>
 
     {% if json_ld %}
     <script type="application/ld+json">{{ json_ld | tojson }}</script>
@@ -46,151 +46,152 @@
         {% endif %}
 
         {% if s >= 95 %}
-            <i class="fas fa-star" style="color: var(--gold);"></i> Overwhelmingly Positive ({{ "%.0f"|format(s) }}%)
+            <i class="fas fa-star rating-icon-positive" aria-hidden="true"></i> Overwhelmingly Positive ({{ "%.0f"|format(s) }}%)
         {% elif s >= 80 %}
-            <i class="fas fa-star" style="color: var(--gold);"></i> Very Positive ({{ "%.0f"|format(s) }}%)
+            <i class="fas fa-star rating-icon-positive" aria-hidden="true"></i> Very Positive ({{ "%.0f"|format(s) }}%)
         {% elif s >= 70 %}
-            <i class="fas fa-star" style="color: var(--gold);"></i> Mostly Positive ({{ "%.0f"|format(s) }}%)
+            <i class="fas fa-star rating-icon-positive" aria-hidden="true"></i> Mostly Positive ({{ "%.0f"|format(s) }}%)
         {% elif s >= 40 %}
-            <i class="fas fa-star-half-alt" style="color: var(--gold);"></i> Mixed ({{ "%.0f"|format(s) }}%)
+            <i class="fas fa-star-half-alt rating-icon-positive" aria-hidden="true"></i> Mixed ({{ "%.0f"|format(s) }}%)
         {% elif s > 0 %}
-            <i class="fas fa-star-half-alt" style="color: var(--red);"></i> Mostly Negative ({{ "%.0f"|format(s) }}%)
+            <i class="fas fa-star-half-alt rating-icon-negative" aria-hidden="true"></i> Mostly Negative ({{ "%.0f"|format(s) }}%)
         {% else %}
-            <span data-i18n="rating-na"><i class="fas fa-minus-circle" style="color: var(--text-3);"></i> N/A (Belum ada ulasan yang cukup)</span>
+            <span data-i18n="rating-na"><i class="fas fa-minus-circle rating-icon-na" aria-hidden="true"></i> N/A (Belum ada ulasan yang cukup)</span>
         {% endif %}
         
         {% if tot|int > 0 %}
-            <span class="review-count-span" data-num="{{ tot|int }}" style="font-size: 0.7rem; color: var(--text-2); margin-left: 4px;">({{ "{:,}".format(tot|int) }} ulasan)</span>
+            <span class="review-count-span" data-num="{{ tot|int }}">({{ "{:,}".format(tot|int) }} ulasan)</span>
         {% endif %}
     {% endmacro %}
 
     <nav class="navbar">
         <div class="logo">
-            <i class="fas fa-gamepad" style="color: var(--gold);" aria-hidden="true"></i> Level<span>Find</span>
+            <i class="fas fa-gamepad logo-icon" aria-hidden="true"></i> Level<span>Find</span>
         </div>
-        <form id="mini-search" action="/" method="GET" autocomplete="off" style="display: none;">
+        <form id="mini-search" action="/" method="GET" autocomplete="off" style="display: none;" novalidate>
             <div class="mini-search-wrap">
-                <input type="text" name="q" placeholder="Cari game..." data-i18n-placeholder="mini-search-placeholder" required>
-                <button type="submit" aria-label="Cari game"><i class="fas fa-search" aria-hidden="true"></i></button>
+                <input id="mini-search-input" type="text" name="q" placeholder="Cari game..." data-i18n-placeholder="mini-search-placeholder" required>
+                <button type="submit" aria-label="Cari game" data-i18n-aria-label="mini-search-submit-aria"><i class="fas fa-search" aria-hidden="true"></i></button>
             </div>
         </form>
         <div class="nav-actions">
-            <button id="theme-btn" type="button" class="theme-btn nav-btn" title="Ganti Tema Mode" aria-label="Ganti Tema">
+            <button id="theme-btn" type="button" class="theme-btn nav-btn" title="Ganti Tema Mode" aria-label="Ganti Tema" data-i18n-title="theme-btn-title" data-i18n-aria-label="theme-btn-aria">
                 <i class="fas fa-sun i-sun" aria-hidden="true"></i>
                 <i class="fas fa-moon i-moon" aria-hidden="true"></i>
             </button>
-            <button id="lang-btn" type="button" class="lang-toggle-btn" title="Ganti Bahasa / Switch Language">
+            <button id="lang-btn" type="button" class="lang-toggle-btn" title="Ganti Bahasa ke Inggris" aria-label="Ganti Bahasa" data-i18n-title="lang-btn-title" data-i18n-aria-label="lang-btn-aria">
                 <i class="fas fa-globe nav-lang-icon" aria-hidden="true"></i> <span id="lang-label" class="lang-text">ID</span>
             </button>
         </div>
     </nav>
 
     <section class="hero">
-        <div class="hero-left">
-            <h1 data-i18n="hero-title">Temukan game dengan<br>mekanik &amp; narasi <em>serupa</em></h1>
-            <p class="hero-sub" data-i18n="hero-sub">Mesin pencocokan berbasis TF-IDF &amp; Cosine Similarity dari metadata 26.000+ katalog Steam.</p>
-            
-            <form action="/" method="POST" autocomplete="off">
-                <div class="search-wrap">
-                    <input type="text" name="game_title" id="game_input"
-                           placeholder="Contoh: Elden Ring, Palworld..." data-i18n-placeholder="search-placeholder"
-                           value="{{ search_query if search_query else '' }}" required>
-                    <div class="search-controls-row">
-                        <select name="top_n" id="top_n_select" title="Jumlah Rekomendasi">
-                            <option value="6" {% if top_n == 6 %}selected{% endif %}>Top 6</option>
-                            <option value="12" {% if not top_n or top_n == 12 %}selected{% endif %}>Top 12</option>
-                            <option value="18" {% if top_n == 18 %}selected{% endif %}>Top 18</option>
-                            <option value="24" {% if top_n == 24 %}selected{% endif %}>Top 24</option>
-                        </select>
-                        <button class="search-btn" type="submit">
-                            <i class="fas fa-search"></i> <span data-i18n="search-btn">Temukan</span>
-                        </button>
-                    </div>
-                </div>
-            </form>
-
-            <div id="search-history" class="search-history-bar is-empty" style="margin-top: 1rem; display: none;">
-                <span data-i18n="history-label" style="font-size: 0.75rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 1px; flex-shrink: 0;">Terakhir Dicari:</span>
-            </div>
-
-            {% if error %}
-            <div class="empty-state" style="margin-top: 1.8rem; padding: 2rem 1.5rem; background: var(--bg-card); border: 1px solid var(--border-md); border-radius: var(--r-md); box-shadow: 0 8px 24px rgba(0,0,0,0.15);">
-                <div class="empty-icon" style="border-color: rgba(217, 79, 79, 0.4); color: var(--red); background: rgba(217, 79, 79, 0.08); width: 68px; height: 68px; font-size: 1.6rem; margin-bottom: 0.8rem;">
-                    <i class="fas fa-search-minus"></i>
-                </div>
-                <h3 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 0.4rem; color: var(--text-1);" data-i18n="not-found-title">Game Tidak Ditemukan</h3>
-                <p style="font-size: 0.88rem; color: var(--text-2); max-width: 440px; margin: 0 auto 0.8rem; line-height: 1.6;" data-i18n="not-found-sub">Coba periksa kembali ejaan Anda atau masukkan judul game populer lain.</p>
-                <div class="error-msg" data-search-query="{{ search_query }}"{% if error_type %} data-error-type="{{ error_type }}"{% endif %} style="margin-top: 0.2rem; margin-bottom: 1.2rem;"><i class="fas fa-exclamation-circle"></i> <span class="error-text">{{ error }}</span></div>
+            <div class="hero-left">
+                <h1 data-i18n="hero-title">Temukan game dengan<br>mekanik &amp; narasi <em>serupa</em></h1>
+                <p class="hero-sub" data-i18n="hero-sub">Mesin pencocokan berbasis TF-IDF &amp; Cosine Similarity dari metadata 26.000+ katalog Steam.</p>
                 
-                {% if suggestions %}
-                <div style="margin-top: 1.2rem; width: 100%; border-top: 1px dashed var(--border-md); padding-top: 1.2rem;">
-                    <p style="font-size: 0.82rem; color: var(--text-3); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; font-weight: 600;" data-i18n="suggestion-title">Coba salah satu game populer berikut:</p>
-                    <div class="suggestion-chips-row">
-                        {% for sug in suggestions %}
-                        <a href="/?q={{ sug | urlencode }}" class="tag hist-chip" title="{{ sug }}" style="background: var(--bg-surface); cursor: pointer; transition: all 0.25s ease; border-color: var(--gold-dim); color: var(--gold); padding: 6px 14px; font-weight: 500; text-decoration: none; border-radius: var(--r-sm);">{{ sug }}</a>
-                        {% endfor %}
+                <form id="hero-search-form" action="/" method="POST" autocomplete="off" novalidate>
+                    <div class="search-wrap">
+                        <input type="text" name="game_title" id="game_input"
+                               placeholder="Contoh: Elden Ring, Palworld..." data-i18n-placeholder="search-placeholder"
+                               value="{{ search_query if search_query else '' }}" required aria-describedby="search-validation-hint">
+                        <div class="search-controls-row">
+                            <select name="top_n" id="top_n_select" title="Jumlah Rekomendasi" aria-label="Jumlah Rekomendasi" data-i18n-title="top-n-title" data-i18n-aria-label="top-n-aria">
+                                <option value="6" {% if top_n == 6 %}selected{% endif %}>Top 6</option>
+                                <option value="12" {% if not top_n or top_n == 12 %}selected{% endif %}>Top 12</option>
+                                <option value="18" {% if top_n == 18 %}selected{% endif %}>Top 18</option>
+                                <option value="24" {% if top_n == 24 %}selected{% endif %}>Top 24</option>
+                            </select>
+                            <button class="search-btn" type="submit">
+                                <i class="fas fa-search" aria-hidden="true"></i> <span data-i18n="search-btn">Temukan</span>
+                            </button>
+                        </div>
                     </div>
+                    <p id="search-validation-hint" class="search-validation-hint" role="alert" hidden data-i18n="search-empty-error">Ketik judul game terlebih dahulu sebelum mencari.</p>
+                </form>
+
+                <div id="search-history" class="search-history-bar is-empty" style="display: none;">
+                    <span class="history-label" data-i18n="history-label">Terakhir Dicari:</span>
+                </div>
+
+                {% if error %}
+                <div class="empty-state error-empty-state">
+                    <div class="empty-icon error-empty-icon">
+                        <i class="fas fa-search-minus" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="error-empty-title" data-i18n="not-found-title">Game Tidak Ditemukan</h3>
+                    <p class="error-empty-sub" data-i18n="not-found-sub">Coba periksa kembali ejaan Anda atau masukkan judul game populer lain.</p>
+                    <div class="error-msg error-empty-badge" data-search-query="{{ search_query }}"{% if error_type %} data-error-type="{{ error_type }}"{% endif %}><i class="fas fa-exclamation-circle" aria-hidden="true"></i> <span class="error-text">{{ error }}</span></div>
+                    
+                    {% if suggestions %}
+                    <div class="error-suggestions-wrap">
+                        <p class="error-suggestions-title" data-i18n="suggestion-title">Coba salah satu game populer berikut:</p>
+                        <div class="suggestion-chips-row">
+                            {% for sug in suggestions %}
+                            <a href="/?q={{ sug | urlencode }}" class="tag hist-chip suggestion-chip" title="{{ sug }}">{{ sug }}</a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endif %}
                 </div>
                 {% endif %}
             </div>
-            {% endif %}
-        </div>
 
-        <div class="hero-deco">
-            <div class="hero-showcase-container">
-                <div class="hero-showcase-badge">
-                    <span class="pulse-dot"></span>
-                    <span data-i18n="hero-showcase-badge">Live Catalog Spotlight</span>
-                </div>
-                
-                <!-- Floating Mini Game Cards (Rotates on Refresh) -->
-                <div class="hero-preview-stack" id="hero-preview-stack">
-                    <a href="/?q=Elden+Ring" class="preview-mini-card p-card-1" title="Cari rekomendasi Elden Ring">
-                        <div class="p-card-thumb">
-                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1245620/capsule_231x87.jpg" alt="Elden Ring" loading="lazy" width="90" height="34" data-fallback-class="img-error">
-                        </div>
-                        <div class="p-card-details">
-                            <span class="p-card-title">Elden Ring</span>
-                            <div class="p-card-meta">
-                                <span class="p-card-tag">Action RPG</span>
-                                <span class="p-card-arrow"><i class="fas fa-arrow-right"></i></span>
+            <div class="hero-deco">
+                <div class="hero-showcase-container">
+                    <div class="hero-showcase-badge">
+                        <span class="pulse-dot"></span>
+                        <span data-i18n="hero-showcase-badge">Live Catalog Spotlight</span>
+                    </div>
+                    
+                    <!-- Floating Mini Game Cards (Rotates on Refresh) -->
+                    <div class="hero-preview-stack" id="hero-preview-stack">
+                        <a href="/?q=Elden+Ring" class="preview-mini-card p-card-1" title="Cari rekomendasi Elden Ring" data-spotlight-game="Elden Ring">
+                            <div class="p-card-thumb">
+                                <img src="https://cdn.akamai.steamstatic.com/steam/apps/1245620/capsule_231x87.jpg" alt="Elden Ring" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                             </div>
-                        </div>
-                    </a>
-
-                    <a href="/?q=Cyberpunk+2077" class="preview-mini-card p-card-2" title="Cari rekomendasi Cyberpunk 2077">
-                        <div class="p-card-thumb">
-                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1091500/capsule_231x87.jpg" alt="Cyberpunk 2077" loading="lazy" width="90" height="34" data-fallback-class="img-error">
-                        </div>
-                        <div class="p-card-details">
-                            <span class="p-card-title">Cyberpunk 2077</span>
-                            <div class="p-card-meta">
-                                <span class="p-card-tag">Cyberpunk Open World</span>
-                                <span class="p-card-arrow"><i class="fas fa-arrow-right"></i></span>
+                            <div class="p-card-details">
+                                <span class="p-card-title">Elden Ring</span>
+                                <div class="p-card-meta">
+                                    <span class="p-card-tag">Action RPG</span>
+                                    <span class="p-card-arrow"><i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                                </div>
                             </div>
-                        </div>
-                    </a>
+                        </a>
 
-                    <a href="/?q=Hades" class="preview-mini-card p-card-3" title="Cari rekomendasi Hades">
-                        <div class="p-card-thumb">
-                            <img src="https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg" alt="Hades" loading="lazy" width="90" height="34" data-fallback-class="img-error">
-                        </div>
-                        <div class="p-card-details">
-                            <span class="p-card-title">Hades</span>
-                            <div class="p-card-meta">
-                                <span class="p-card-tag">Roguelike Action</span>
-                                <span class="p-card-arrow"><i class="fas fa-arrow-right"></i></span>
+                        <a href="/?q=Cyberpunk+2077" class="preview-mini-card p-card-2" title="Cari rekomendasi Cyberpunk 2077" data-spotlight-game="Cyberpunk 2077">
+                            <div class="p-card-thumb">
+                                <img src="https://cdn.akamai.steamstatic.com/steam/apps/1091500/capsule_231x87.jpg" alt="Cyberpunk 2077" loading="lazy" width="90" height="34" data-fallback-class="img-error">
                             </div>
-                        </div>
-                    </a>
-                </div>
+                            <div class="p-card-details">
+                                <span class="p-card-title">Cyberpunk 2077</span>
+                                <div class="p-card-meta">
+                                    <span class="p-card-tag">Cyberpunk Open World</span>
+                                    <span class="p-card-arrow"><i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                                </div>
+                            </div>
+                        </a>
 
-                <div class="hero-showcase-footer">
-                    <i class="fas fa-search-plus" style="color: var(--gold); font-size: 0.72rem;"></i>
-                    <span data-i18n="hero-showcase-hint">Klik kartu untuk menjelajah rekomendasi instan</span>
+                        <a href="/?q=Hades" class="preview-mini-card p-card-3" title="Cari rekomendasi Hades" data-spotlight-game="Hades">
+                            <div class="p-card-thumb">
+                                <img src="https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg" alt="Hades" loading="lazy" width="90" height="34" data-fallback-class="img-error">
+                            </div>
+                            <div class="p-card-details">
+                                <span class="p-card-title">Hades</span>
+                                <div class="p-card-meta">
+                                    <span class="p-card-tag">Roguelike Action</span>
+                                    <span class="p-card-arrow"><i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+                                </div>
+                            </div>
+                        </a>
+                    </div>
+
+                    <div class="hero-showcase-footer">
+                        <i class="fas fa-search-plus hero-showcase-icon" aria-hidden="true"></i>
+                        <span data-i18n="hero-showcase-hint">Klik kartu untuk menjelajah rekomendasi instan</span>
+                    </div>
                 </div>
             </div>
-        </div>
     </section>
 
     <div class="container">
@@ -200,7 +201,7 @@
                 <div class="section-header">
                     <div class="section-header-group">
                         <span class="section-title" data-i18n="analysis-result">Hasil Analisis</span>
-                        <button id="info-btn" type="button" class="info-badge-btn" title="Cara Kerja Sistem" aria-label="Cara Kerja Sistem">
+                        <button id="info-btn" type="button" class="info-badge-btn" title="Cara Kerja Sistem" aria-label="Cara Kerja Sistem" data-i18n-title="info-btn-title" data-i18n-aria-label="info-btn-aria">
                             <i class="fas fa-info" aria-hidden="true"></i>
                         </button>
                     </div>
@@ -208,7 +209,7 @@
                         <span class="section-meta">Matched: {{ actual_title }}</span>
                         {% if corrected_from %}
                         <span class="badge-autocorrect">
-                            <i class="fas fa-magic" aria-hidden="true" style="margin-right: 4px;"></i>
+                            <i class="fas fa-magic badge-autocorrect-icon" aria-hidden="true"></i>
                             <span data-i18n="autocorrect-notice" data-actual="{{ actual_title }}" data-query="{{ corrected_from }}"></span>
                         </span>
                         {% endif %}
@@ -228,8 +229,9 @@
                 <div class="spotlight">
                     <div class="spotlight-img-wrap" style="--bg-img: url('{{ row['header_image'] }}');">
                         <span class="spotlight-label" data-i18n="main-game">Main Game</span>
+                        <div class="img-fallback-placeholder" aria-hidden="true"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
                         <img src="{{ row['header_image'] }}" alt="{{ row['name'] }}" loading="lazy" width="616" height="353"
-                             data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg" data-update-bg="true">
+                             data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg" data-fallback-class="img-error" data-update-bg="true">
                     </div>
                     <div class="spotlight-info">
                         <h2>{{ row['name'] }}</h2>
@@ -257,8 +259,8 @@
                                 <span data-i18n="synopsis-fallback">Sinopsis lengkap untuk game ini belum tersedia di sistem kami. Game ini dikategorikan berdasarkan fitur &amp; genre:</span> {{ row['genres']|string|replace(';', ', ') if row['genres'] else 'Steam Game' }}.
                             {% endif %}
                         </p>
-                        <button id="btn-toggle-spotlight-desc" class="btn-read-more" style="display: none;">
-                            <span data-i18n="read-more">Baca selengkapnya</span> <i class="fas fa-chevron-down" style="font-size: 0.7em;"></i>
+                        <button id="btn-toggle-spotlight-desc" type="button" class="btn-read-more" aria-expanded="false" aria-controls="spotlight-desc-text" style="display: none;">
+                            <span data-i18n="read-more">Baca selengkapnya</span> <i class="fas fa-chevron-down btn-read-more-icon" aria-hidden="true"></i>
                         </button>
                         <div class="tags-row">
                             {% if row['genres'] is string and row['genres'] %}
@@ -268,11 +270,11 @@
                             {% endif %}
                         </div>
                         <div class="badge-row">
-                            <span class="badge-pill"><i class="fas fa-bookmark"></i> <span data-i18n="rank-1">Game Referensi Anda</span></span>
-                            <span class="badge-pill"><i class="fas fa-database"></i> <span data-i18n="indexed">Indexed</span></span>
+                            <span class="badge-pill"><i class="fas fa-bookmark" aria-hidden="true"></i> <span data-i18n="rank-1">Game Referensi Anda</span></span>
+                            <span class="badge-pill"><i class="fas fa-database" aria-hidden="true"></i> <span data-i18n="indexed">Indexed</span></span>
                         </div>
 
-                        <div style="background: var(--bg-elevated); padding: 1.2rem; border-radius: var(--r-md); border: 1px solid var(--border-md); margin-bottom: 1.5rem;">
+                        <div class="spotlight-profile-box">
                             <button id="toggle-bobot" type="button" class="accordion-toggle-btn" aria-expanded="false" aria-controls="content-bobot">
                                 <span class="accordion-toggle-label" data-i18n="game-profile">
                                     Profil &amp; Karakteristik Game
@@ -280,13 +282,13 @@
                                 <i class="fas fa-chevron-down toggle-icon" aria-hidden="true"></i>
                             </button>
 
-                            <div id="content-bobot" style="display: none; margin-top: 15px; border-top: 1px solid var(--border-md); padding-top: 15px;">
-                                <p style="font-size: 0.75rem; color: var(--text-2); margin-bottom: 10px; line-height: 1.5;" data-i18n="profile-sub">
+                            <div id="content-bobot" class="spotlight-profile-body" style="display: none;">
+                                <p class="spotlight-profile-intro" data-i18n="profile-sub">
                                     Sistem mempelajari dan mencocokkan game ini dengan game lain berdasarkan informasi berikut:
                                 </p>
                                 
-                                <div style="margin-bottom: 12px; font-size: 0.75rem; color: var(--text-2); background: var(--bg-base); padding: 10px; border-radius: 4px; border: 1px solid var(--border); font-family: var(--font-mono); max-height: 120px; overflow-y: auto;">
-                                    <strong style="color: var(--gold); font-family: var(--font-body); text-transform: uppercase; letter-spacing: 1px; font-size: 0.7rem; display: block; margin-bottom: 6px;" data-i18n="synopsis-label">Sinopsis / Deskripsi Game</strong>
+                                <div class="spotlight-profile-card spotlight-profile-card-scroll">
+                                    <strong class="spotlight-profile-card-label" data-i18n="synopsis-label">Sinopsis / Deskripsi Game</strong>
                                     
                                     {% set has_spotlight_desc = (row['short_description'] is string and row['short_description'] and row['short_description'] != 'nan') or (row['detailed_description'] is string and row['detailed_description'] and row['detailed_description'] != 'nan') %}
                                     {% if has_spotlight_desc %}
@@ -304,8 +306,8 @@
                                         <span data-i18n="synopsis-fallback">Sinopsis lengkap untuk game ini belum tersedia di sistem kami. Game ini dikategorikan berdasarkan fitur &amp; genre:</span> {{ row['genres']|string|replace(';', ', ') if row['genres'] else 'Steam Game' }}.
                                     {% endif %}
                                 </div>
-                                <div style="font-size: 0.75rem; color: var(--text-2); background: var(--bg-base); padding: 10px; border-radius: 4px; border: 1px solid var(--border); font-family: var(--font-mono);">
-                                    <strong style="color: var(--gold); font-family: var(--font-body); text-transform: uppercase; letter-spacing: 1px; font-size: 0.7rem; display: block; margin-bottom: 6px;" data-i18n="categories-label">Kategori &amp; Fitur (Tags &amp; Genres)</strong>
+                                <div class="spotlight-profile-card">
+                                    <strong class="spotlight-profile-card-label" data-i18n="categories-label">Kategori &amp; Fitur (Tags &amp; Genres)</strong>
                                     {% set tags_clean = (row['tags']|string).replace(';', ' ') if row['tags'] else '' %}
                                     {% set genres_clean = (row['genres']|string).replace(';', ' ') if row['genres'] else '' %}
                                     {{ (tags_clean ~ ' ' ~ genres_clean).strip().lower() if (tags_clean or genres_clean) else '-' }}
@@ -314,23 +316,23 @@
                         </div>
 
                         <a href="https://store.steampowered.com/app/{{ row['steam_appid'] }}" target="_blank" rel="noopener noreferrer" class="btn-steam">
-                            <i class="fab fa-steam"></i> <span data-i18n="open-steam">Buka di Steam</span>
+                            <i class="fab fa-steam" aria-hidden="true"></i> <span data-i18n="open-steam">Buka di Steam</span>
                         </a>
                     </div>
                 </div>
                 {% endif %}
             {% endfor %}
 
-            <div class="section-header" style="justify-content: space-between; align-items: flex-end; flex-wrap: wrap;">
+            <div class="section-header section-header-rec">
                 <div>
                     <span class="section-title" data-i18n="similar-rec">Rekomendasi Serupa</span>
                 </div>
                 
                 <div class="filter-bar-container">
-                    <button id="share-btn" type="button" data-share-title="{{ actual_title }}" class="btn-detail" style="margin: 0; padding: 0.55rem 1rem; color: var(--gold); border-color: var(--gold); min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" title="Copy Link Hasil">
-                        <i class="fas fa-link"></i> <span data-i18n="share-btn">Share</span>
+                    <button id="share-btn" type="button" data-share-title="{{ actual_title }}" class="btn-share" title="Salin Link Hasil" aria-label="Salin Link Hasil" data-i18n-title="share-btn-title" data-i18n-aria-label="share-btn-aria">
+                        <i class="fas fa-link" aria-hidden="true"></i> <span data-i18n="share-btn">Share</span>
                     </button>
-                    <select id="filter-genre" style="background: var(--bg-elevated); color: var(--text-1); border: 1px solid var(--border-md); padding: 0.55rem 0.8rem; border-radius: var(--r-sm); font-family: var(--font-body); font-size: 0.85rem; outline: none; cursor: pointer; min-height: 44px;">
+                    <select id="filter-genre" class="filter-select" aria-label="Filter genre" data-i18n-aria-label="filter-genre-aria">
                         <option value="all" data-i18n="genre-all">Semua Genre</option>
                         <option value="action">Action</option>
                         <option value="adventure">Adventure</option>
@@ -341,14 +343,14 @@
                         <option value="simulation">Simulation</option>
                         <option value="sports">Sports</option>
                     </select>
-                    <select id="filter-price" style="background: var(--bg-elevated); color: var(--text-1); border: 1px solid var(--border-md); padding: 0.55rem 0.8rem; border-radius: var(--r-sm); font-family: var(--font-body); font-size: 0.85rem; outline: none; cursor: pointer; min-height: 44px;">
+                    <select id="filter-price" class="filter-select" aria-label="Filter harga" data-i18n-aria-label="filter-price-aria">
                         <option value="all" data-i18n="price-all">Semua Harga</option>
                         <option value="free" data-i18n="price-free">Gratis (Free to Play)</option>
                         <option value="under10" data-i18n="price-under10">Di bawah $10</option>
                         <option value="under30" data-i18n="price-under30">Di bawah $30</option>
                         <option value="above30" data-i18n="price-above30">Di atas $30</option>
                     </select>
-                    <select id="sort-grid" style="background: var(--bg-elevated); color: var(--text-1); border: 1px solid var(--border-md); padding: 0.55rem 0.8rem; border-radius: var(--r-sm); font-family: var(--font-body); font-size: 0.85rem; outline: none; cursor: pointer; min-height: 44px;">
+                    <select id="sort-grid" class="filter-select" aria-label="Urutkan rekomendasi" data-i18n-aria-label="sort-grid-aria">
                         <option value="match_desc" data-i18n="sort-match">Highest Match</option>
                         <option value="rating_desc" data-i18n="sort-rating">Best Rating</option>
                         <option value="price_asc" data-i18n="sort-price">Lowest Price</option>
@@ -387,8 +389,9 @@
                          data-exp-id="{{ row['xai_explanation']['xai_text_id'] if 'xai_explanation' in row and 'xai_text_id' in row['xai_explanation'] else row['xai_text_id'] if 'xai_text_id' in row else '' }}"
                          data-exp-en="{{ row['xai_explanation']['xai_text_en'] if 'xai_explanation' in row and 'xai_text_en' in row['xai_explanation'] else row['xai_text_en'] if 'xai_text_en' in row else '' }}">
                         <div class="rec-card-img">
+                            <div class="img-fallback-placeholder" aria-hidden="true"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
                             <img src="{{ row['header_image'] }}" alt="{{ row['name'] }}" loading="lazy" width="616" height="353"
-                                 data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg">
+                                 data-fallback-src="https://cdn.akamai.steamstatic.com/steam/apps/{{ row['steam_appid'] }}/capsule_616x353.jpg" data-fallback-class="img-error">
                             {% if is_sparse_match %}
                                 {% set badge_class = "badge-match-sparse" %}
                             {% elif sim >= 40 %}
@@ -425,7 +428,7 @@
                                           title="Beberapa game memiliki tingkat kemiripan yang sangat berdekatan."
                                           data-title-id="Beberapa game memiliki tingkat kemiripan yang sangat berdekatan."
                                           data-title-en="Several games share a very close similarity level.">
-                                        <i class="fas fa-layer-group" style="font-size: 0.65rem;"></i>
+                                        <i class="fas fa-layer-group" aria-hidden="true"></i>
                                         <span data-i18n="tight_cluster_badge">Skor Serupa</span>
                                     </span>
                                 {% endif %}
@@ -451,15 +454,15 @@
 
             {% if recommendations|length > 9 %}
             {% set hidden_rec_count = [recommendations|length - 9, 0] | max %}
-            <div id="load-more-container" style="text-align: center; margin-top: 2.2rem;">
-                <button id="load-more-btn" type="button" style="background: var(--bg-card); border: 1px solid var(--gold); color: var(--gold); padding: 0.75rem 2.2rem; border-radius: var(--r-sm); font-family: var(--font-body); font-size: 0.88rem; font-weight: 600; cursor: pointer; transition: all 0.3s ease; display: inline-flex; align-items: center; gap: 8px;">
+            <div id="load-more-container" class="load-more-wrap">
+                <button id="load-more-btn" type="button" class="load-more-btn">
                     <i class="fas fa-plus-circle" aria-hidden="true"></i> <span data-i18n="load-more-btn">Tampilkan Lebih Banyak ({{ hidden_rec_count }} Game)</span>
                 </button>
             </div>
             {% endif %}
         {% else %}
             <div class="empty-state">
-                <div class="empty-icon"><i class="fas fa-gamepad"></i></div>
+                <div class="empty-icon"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
                 <h3 data-i18n="no-search-title">Belum ada pencarian</h3>
                 <p data-i18n="no-search-sub">Ketik nama game favoritmu di atas untuk menghitung kecocokan mekanik, tag, dan sinopsis dari katalog Steam.</p>
             </div>
@@ -471,15 +474,15 @@
         <span class="footer-note">TF-IDF &middot; Cosine Similarity &middot; Content-Based Filtering</span>
     </footer>
 
-    <div id="loading-overlay" style="display: none; position: fixed; inset: 0; background: rgba(12,12,13,0.85); backdrop-filter: blur(5px); z-index: 9999; flex-direction: column; align-items: center; justify-content: center; color: var(--gold);">
-        <div style="width: 50px; height: 50px; border: 3px solid var(--border-md); border-top: 3px solid var(--gold); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1.5rem;"></div>
-        <p style="font-family: var(--font-mono); font-size: 0.85rem; letter-spacing: 2px; text-transform: uppercase;" data-i18n="loading-text">Loading...</p>
+    <div id="loading-overlay" class="loading-overlay" style="display: none;">
+        <div class="loading-spinner"></div>
+        <p class="loading-label" data-i18n="loading-text">Mencari game yang cocok...</p>
     </div>
 
     <div id="ai-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="ai-modal-title" aria-hidden="true">
         <div class="modal-content">
             <div class="modal-header">
-                <h3 id="ai-modal-title"><i class="fas fa-microchip" style="color: var(--gold);"></i> <span data-i18n="modal-title">Cara Kerja Sistem LevelFind</span></h3>
+                <h3 id="ai-modal-title"><i class="fas fa-microchip modal-title-icon" aria-hidden="true"></i> <span data-i18n="modal-title">Cara Kerja Sistem LevelFind</span></h3>
                 <button id="close-modal" type="button" class="modal-close" aria-label="Tutup" data-i18n-aria-label="modal-close-label"><i class="fas fa-times" aria-hidden="true"></i></button>
             </div>
             <div class="modal-body">
@@ -497,25 +500,26 @@
     </div>
 
     <div id="game-detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="gmodal-title" aria-hidden="true">
-        <div class="modal-content" style="max-width: 540px; max-height: 88vh; display: flex; flex-direction: column; padding: 0; overflow: hidden; border-radius: var(--r-md); border: 1px solid var(--border-md);">
+        <div class="modal-content gmodal-content">
             
-            <div class="modal-header-img" style="position: relative; width: 100%; height: 160px; flex-shrink: 0; overflow: hidden; background: #000;">
+            <div class="modal-header-img gmodal-header-img">
                 <div class="drag-handle"></div>
-                <img id="gmodal-img" src="" alt="" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.95;">
-                <div style="position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, rgba(0,0,0,0.1) 40%, var(--bg-card) 100%); pointer-events: none;"></div>
-                <button id="close-gmodal" type="button" class="modal-close" aria-label="Tutup" data-i18n-aria-label="modal-close-label" style="position: absolute; top: 12px; right: 12px; background: rgba(0,0,0,0.65); color: #fff; border-radius: 50%; width: 44px; height: 44px; min-width: 44px; min-height: 44px; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); z-index: 5; font-size: 1rem; border: 1px solid rgba(255,255,255,0.15);"><i class="fas fa-times" aria-hidden="true"></i></button>
-                <span id="gmodal-match" class="match-badge" style="top: 14px; left: 14px; font-size: 0.82rem; padding: 4px 10px;"></span>
+                <div class="img-fallback-placeholder" aria-hidden="true"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
+                <img id="gmodal-img" class="gmodal-header-art" src="" alt="" data-fallback-class="img-error">
+                <div class="gmodal-header-scrim"></div>
+                <button id="close-gmodal" type="button" class="modal-close gmodal-close-btn" aria-label="Tutup" data-i18n-aria-label="modal-close-label"><i class="fas fa-times" aria-hidden="true"></i></button>
+                <span id="gmodal-match" class="match-badge gmodal-match-badge"></span>
             </div>
 
             <div class="gmodal-body-wrap">
-                <div id="gmodal-scroll-container" class="gmodal-scroll-area" style="padding: 1.25rem 1.25rem 0.5rem 1.25rem; overflow-y: auto; flex: 1;">
-                    <h3 id="gmodal-title" style="font-family: var(--font-display); font-size: 1.25rem; color: var(--text-1); margin-bottom: 0.75rem; font-weight: 700;"></h3>
+                <div id="gmodal-scroll-container" class="gmodal-scroll-area">
+                    <h3 id="gmodal-title" class="gmodal-title"></h3>
                     
-                    <div style="background: var(--bg-surface); border: 1px solid var(--border-md); padding: 10px 12px; border-radius: var(--r-sm); margin-bottom: 0.75rem;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <span id="gmodal-match-pct" style="font-size: 1.2rem; font-weight: 700; color: var(--gold);">90%</span>
-                                <strong class="gmodal-section-label" style="font-size: 0.85rem;" data-i18n="similarity_label">Tingkat Kemiripan</strong>
+                    <div id="gmodal-similarity-box" class="gmodal-similarity-box">
+                        <div class="gmodal-similarity-head">
+                            <div class="gmodal-similarity-lead">
+                                <span id="gmodal-match-pct" class="gmodal-match-pct">90%</span>
+                                <strong class="gmodal-section-label gmodal-similarity-label" data-i18n="similarity_label">Tingkat Kemiripan</strong>
                                 <span class="custom-tooltip-wrapper">
                                     <button type="button" class="tooltip-trigger" aria-label="Informasi Tingkat Kemiripan" data-i18n-aria-label="similarity-tooltip-label" aria-expanded="false" aria-describedby="similarity-tooltip-content">
                                         <i class="fas fa-info-circle" aria-hidden="true"></i>
@@ -523,8 +527,8 @@
                                     <span id="similarity-tooltip-content" role="tooltip" class="tooltip-content" data-i18n="similarity-tooltip">Skor ini dihitung menggunakan Cosine Similarity dari fitur game (genre, tag, deskripsi). Semakin tinggi persentasenya, semakin mirip dengan game referensimu.</span>
                                 </span>
                             </div>
-                            <div style="text-align: right;">
-                                <span id="gmodal-cosine-score" style="font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-3); opacity: 0.75;">(Cosine: 0.90)</span>
+                            <div class="gmodal-cosine-wrap">
+                                <span id="gmodal-cosine-score" class="gmodal-cosine-score">(Cosine: 0.90)</span>
                             </div>
                         </div>
                         <div class="gmodal-progress-track">
@@ -532,9 +536,9 @@
                         </div>
                     </div>
 
-                    <div style="background: var(--bg-elevated); padding: 0.75rem 0.9rem; border-radius: var(--r-sm); border-left: 3px solid var(--gold); margin-bottom: 0.75rem;">
-                        <p class="gmodal-section-label" style="color: var(--gold) !important; margin-bottom: 4px;" data-i18n="xai-title">Penjelasan Rekomendasi (XAI)</p>
-                        <p id="gmodal-xai" style="font-size: 0.82rem; color: var(--text-1); line-height: 1.45; margin: 0;"></p>
+                    <div class="gmodal-xai-box">
+                        <p class="gmodal-section-label gmodal-xai-heading" data-i18n="xai-title">Penjelasan Rekomendasi (XAI)</p>
+                        <p id="gmodal-xai" class="gmodal-xai-text"></p>
 
                         <div id="gmodal-sparse-notice" class="gmodal-sparse-notice" style="display: none;">
                             <div class="gmodal-sparse-notice-inner">
@@ -544,50 +548,50 @@
                         </div>
                     </div>
 
-                    <div style="margin-bottom: 0.75rem; background: var(--bg-surface); padding: 8px 12px; border-radius: var(--r-sm); border: 1px solid var(--border-md);">
-                        <strong class="gmodal-section-label" style="display: block; margin-bottom: 4px;" data-i18n="top_contrib_title">Kecocokan Utama</strong>
-                        <div id="gmodal-top-features" style="font-size: 0.8rem; color: var(--text-1); line-height: 1.45;"></div>
+                    <div class="gmodal-feature-box">
+                        <strong class="gmodal-section-label gmodal-feature-heading" data-i18n="top_contrib_title">Kecocokan Utama</strong>
+                        <div id="gmodal-top-features" class="gmodal-feature-list"></div>
                     </div>
 
-                    <div style="margin-bottom: 0.75rem; background: var(--bg-surface); padding: 8px 12px; border-radius: var(--r-sm); border: 1px solid var(--border-md);">
-                        <strong class="gmodal-section-label" style="display: block; margin-bottom: 4px;" data-i18n="other_shared_title">Kesamaan Lainnya</strong>
-                        <div id="gmodal-other-features" style="font-size: 0.8rem; color: var(--text-2); line-height: 1.45;"></div>
+                    <div class="gmodal-feature-box">
+                        <strong class="gmodal-section-label gmodal-feature-heading" data-i18n="other_shared_title">Kesamaan Lainnya</strong>
+                        <div id="gmodal-other-features" class="gmodal-feature-list gmodal-feature-list-muted"></div>
                     </div>
 
-                    <div style="margin-bottom: 0.75rem; display: flex; justify-content: space-between; align-items: center; background: var(--bg-surface); padding: 6px 12px; border-radius: var(--r-sm); border: 1px solid var(--border-md);">
-                        <strong class="gmodal-section-label" data-i18n="calc_method_title">Sistem Cerdas</strong>
-                        <span style="font-family: var(--font-mono); font-size: 0.75rem; color: var(--gold);" data-i18n="calc_method_desc">TF-IDF + Cosine Similarity</span>
-                    </div>
-
-                    <div style="margin-bottom: 0.85rem;">
-                        <strong class="gmodal-section-label" style="display: block; margin-bottom: 4px;" data-i18n="synopsis-label">Sinopsis / Deskripsi Game:</strong>
+                    <div class="gmodal-desc-section">
+                        <strong class="gmodal-section-label gmodal-feature-heading" data-i18n="synopsis-label">Sinopsis / Deskripsi Game:</strong>
                         <div class="synopsis-lang-notice gmodal-synopsis-notice">
                             <i class="fas fa-language" aria-hidden="true"></i>
                             <span data-i18n="synopsis-lang-notice-text">Sinopsis ini ditampilkan dalam Bahasa Inggris karena developer game belum menyediakan terjemahan resmi Bahasa Indonesia di Steam.</span>
                         </div>
-                        <p id="gmodal-desc" style="font-size: 0.8rem; color: var(--text-2); line-height: 1.45; margin: 0; max-height: 90px; overflow-y: auto;"></p>
+                        <p id="gmodal-desc" class="gmodal-desc-text"></p>
+                    </div>
+
+                    <div class="gmodal-method-row">
+                        <strong class="gmodal-section-label" data-i18n="calc_method_title">Sistem Cerdas</strong>
+                        <span class="gmodal-method-value" data-i18n="calc_method_desc">TF-IDF + Cosine Similarity</span>
                     </div>
                 </div>
 
                 <div class="gmodal-scroll-fade"></div>
             </div>
 
-            <div style="padding: 0.85rem 1.25rem; background: var(--bg-card); border-top: 1px solid var(--border-md); flex-shrink: 0; z-index: 10; display: flex; gap: 10px; align-items: center;">
-                <a id="gmodal-steam" href="#" target="_blank" rel="noopener noreferrer" class="btn-steam" style="flex: 1; text-align: center; justify-content: center; padding: 0.6rem; display: flex; align-items: center; gap: 8px;">
-                    <i class="fab fa-steam"></i> <span data-i18n="open-steam">Buka di Steam</span>
+            <div class="gmodal-footer">
+                <a id="gmodal-steam" href="#" target="_blank" rel="noopener noreferrer" class="btn-steam gmodal-btn-primary">
+                    <i class="fab fa-steam" aria-hidden="true"></i> <span data-i18n="open-steam">Buka di Steam</span>
                 </a>
-                <button id="gmodal-copy-link" type="button" class="btn-detail" style="flex: 1; margin: 0; padding: 0.6rem; min-height: auto; text-align: center; justify-content: center; display: flex; align-items: center; gap: 6px; color: var(--gold); border-color: var(--gold); background: transparent;" title="Salin Link Game Ini">
-                    <i class="fas fa-link"></i> <span data-i18n="gmodal-copy-btn">Salin Link Game</span>
+                <button id="gmodal-copy-link" type="button" class="btn-detail gmodal-btn-secondary" title="Salin Link Game Ini" data-i18n-title="gmodal-copy-title">
+                    <i class="fas fa-link" aria-hidden="true"></i> <span data-i18n="gmodal-copy-btn">Salin Link Game</span>
                 </button>
             </div>
 
         </div>
     </div>
-    <button id="scroll-top-btn" title="Scroll to Top" aria-label="Scroll to top">
-        <i class="fas fa-arrow-up"></i>
+    <button id="scroll-top-btn" title="Kembali ke atas" aria-label="Kembali ke atas" data-i18n-title="scroll-top-title" data-i18n-aria-label="scroll-top-aria">
+        <i class="fas fa-arrow-up" aria-hidden="true"></i>
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.20"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.22"></script>
 </body>
 </html>
