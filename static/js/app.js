@@ -318,6 +318,8 @@ const i18nDict = {
         "modal-close-label": "Tutup",
         "hero-showcase-badge": "Katalog Pilihan Steam",
         "hero-showcase-hint": "Klik kartu untuk analisis rekomendasi instan",
+        "shuffle-spotlight-title": "Acak game pilihan",
+        "shuffle-spotlight-aria": "Acak game pilihan",
         "footer-text": "LevelFind &copy; 2026 &mdash; Sistem Rekomendasi Game PC"
     },
     en: {
@@ -325,6 +327,8 @@ const i18nDict = {
         "hero-sub": "Matching engine powered by TF-IDF &amp; Cosine Similarity across 26,000+ Steam catalog titles.",
         "hero-showcase-badge": "Live Catalog Spotlight",
         "hero-showcase-hint": "Click card to explore instant recommendations",
+        "shuffle-spotlight-title": "Shuffle featured games",
+        "shuffle-spotlight-aria": "Shuffle featured games",
         "search-placeholder": "e.g., Elden Ring, Palworld...",
         "mini-search-placeholder": "Search game...",
         "mini-search-submit-aria": "Search game",
@@ -1024,7 +1028,7 @@ $(document).ready(function() {
             const $card = $(this);
             const timerId = setTimeout(function() {
                 $card.addClass("show");
-            }, index * 75);
+            }, Math.min(index, 8) * 35);
             staggerTimers.push(timerId);
         });
     }
@@ -1317,8 +1321,24 @@ $(document).ready(function() {
         }
     }
 
-    // Rotasi otomatis setiap kali halaman di-refresh
+    // Rotasi otomatis setiap kali halaman di-refresh & tombol acak interaktif
     renderSpotlightCards(false);
+
+    let shuffleBtnTimer = null;
+    $(document).on("click", "#shuffle-spotlight-btn", function() {
+        const $btn = $(this);
+        const reduced = isReducedMotionPreferred();
+        clearTimeout(shuffleBtnTimer);
+        if (!reduced) {
+            $btn.removeClass("is-spinning");
+            void this.offsetWidth;
+            $btn.addClass("is-spinning");
+            shuffleBtnTimer = setTimeout(() => {
+                $btn.removeClass("is-spinning");
+            }, 380);
+        }
+        renderSpotlightCards(!reduced);
+    });
 
     // 4. NON-BLOCKING SKELETON TRANSITION
     window.addEventListener('pageshow', function(e) {
@@ -1349,7 +1369,12 @@ $(document).ready(function() {
                 const errText = getI18nValue(currentLang, 'search-empty-error')
                     || 'Ketik judul game terlebih dahulu sebelum mencari.';
                 $heroValidationHint.text(errText).prop("hidden", false);
-                $form.find(".search-wrap").addClass("has-validation-error");
+                const $wrap = $form.find(".search-wrap");
+                if (!isReducedMotionPreferred() && $wrap.length) {
+                    $wrap.removeClass("has-validation-error");
+                    void $wrap[0].offsetWidth;
+                }
+                $wrap.addClass("has-validation-error");
             }
             $queryInput.trigger("focus");
             return;
@@ -1604,18 +1629,46 @@ $(document).ready(function() {
         }, { passive: false });
     }
 
+    function openOverlayElement(overlayEl) {
+        if (!overlayEl) return;
+        if (overlayEl._closeTimer) {
+            clearTimeout(overlayEl._closeTimer);
+            overlayEl._closeTimer = null;
+        }
+        overlayEl.classList.remove('closing');
+        overlayEl.classList.add('show');
+        overlayEl.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeOverlayWithAnimation(overlayEl) {
+        if (!overlayEl || !overlayEl.classList.contains('show')) return;
+        if (overlayEl._closeTimer) {
+            clearTimeout(overlayEl._closeTimer);
+            overlayEl._closeTimer = null;
+        }
+        overlayEl.classList.remove('show');
+        overlayEl.setAttribute('aria-hidden', 'true');
+        if (isReducedMotionPreferred()) {
+            overlayEl.classList.remove('closing');
+            return;
+        }
+        overlayEl.classList.add('closing');
+        overlayEl._closeTimer = setTimeout(() => {
+            overlayEl.classList.remove('closing');
+            overlayEl._closeTimer = null;
+        }, 170);
+    }
+
     function openAiModal() {
         if (!modal) return;
         lockBodyScroll();
-        modal.classList.add('show');
-        modal.setAttribute('aria-hidden', 'false');
+        openOverlayElement(modal);
         if (closeBtn) closeBtn.focus({ preventScroll: true });
     }
 
     function closeAiModal() {
         if (!modal || !modal.classList.contains('show')) return;
-        modal.classList.remove('show');
-        modal.setAttribute('aria-hidden', 'true');
+        closeOverlayWithAnimation(modal);
         unlockBodyScroll();
         if (infoBtn) infoBtn.focus({ preventScroll: true });
     }
@@ -1678,7 +1731,9 @@ $(document).ready(function() {
         const $panel = $("#content-bobot");
         const willExpand = $btn.attr("aria-expanded") !== "true";
         $btn.attr("aria-expanded", String(willExpand));
-        $panel.stop(true, true).slideToggle(isReducedMotionPreferred() ? 0 : 300, function() {
+        $panel.toggleClass("is-opening", willExpand && !isReducedMotionPreferred());
+        $panel.stop(true, true).slideToggle(isReducedMotionPreferred() ? 0 : 280, function() {
+            $panel.removeClass("is-opening");
             $btn.attr("aria-expanded", String($panel.is(":visible")));
         });
         $btn.find(".toggle-icon").toggleClass("rotate", willExpand);
@@ -1897,8 +1952,7 @@ $(document).ready(function() {
         closeAllTooltips();
         lastGameModalTrigger = triggerEl || document.activeElement;
         lockBodyScroll();
-        gmodal.classList.add('show');
-        gmodal.setAttribute('aria-hidden', 'false');
+        openOverlayElement(gmodal);
 
         const scrollContainer = document.getElementById('gmodal-scroll-container');
         if (scrollContainer) {
@@ -2115,7 +2169,7 @@ $(document).ready(function() {
     });
 
     function initScrollReveal() {
-        const elements = document.querySelectorAll('.spotlight, .rec-card, .section-header, .hero-deco');
+        const elements = document.querySelectorAll('.spotlight, .section-header');
         elements.forEach(el => el.classList.add('reveal-on-scroll'));
 
         if ('IntersectionObserver' in window) {
@@ -2167,8 +2221,7 @@ $(document).ready(function() {
         }
         closeAllTooltips();
         if (gmodal && gmodal.classList.contains('show')) {
-            gmodal.classList.remove('show');
-            gmodal.setAttribute('aria-hidden', 'true');
+            closeOverlayWithAnimation(gmodal);
             unlockBodyScroll();
             if (lastGameModalTrigger && typeof lastGameModalTrigger.focus === 'function') {
                 lastGameModalTrigger.focus({ preventScroll: true });
@@ -2225,7 +2278,7 @@ $(document).ready(function() {
             const $card = $(this);
             const timerId = setTimeout(function() {
                 $card.addClass('show');
-            }, 20 + index * 60);
+            }, 20 + Math.min(index, 8) * 35);
             staggerTimers.push(timerId);
         });
         $('#load-more-container').fadeOut(300);
@@ -2298,6 +2351,7 @@ $(document).ready(function() {
         document.fonts.ready.then(checkSpotlightTruncation);
     }
 
+    let descExpandTimer = null;
     $('#btn-toggle-spotlight-desc').on('click', function() {
         const $desc = $('#spotlight-desc-text');
         const $btn = $(this);
@@ -2305,6 +2359,18 @@ $(document).ready(function() {
         $desc.toggleClass('expanded');
         const isExpanded = $desc.hasClass('expanded');
         $btn.attr('aria-expanded', String(isExpanded));
+
+        clearTimeout(descExpandTimer);
+        if (isExpanded && !isReducedMotionPreferred()) {
+            $desc.removeClass('is-expanding');
+            void $desc[0].offsetWidth;
+            $desc.addClass('is-expanding');
+            descExpandTimer = setTimeout(() => {
+                $desc.removeClass('is-expanding');
+            }, 260);
+        } else {
+            $desc.removeClass('is-expanding');
+        }
 
         let readMoreText = (i18nDict[currentLang] && i18nDict[currentLang]['read-more']) ? i18nDict[currentLang]['read-more'] : 'Baca selengkapnya';
         let showLessText = (i18nDict[currentLang] && i18nDict[currentLang]['show-less']) ? i18nDict[currentLang]['show-less'] : 'Sembunyikan';

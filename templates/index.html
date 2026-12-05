@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.26">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.27">
     <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.17"></script>
 
     {% if json_ld %}
@@ -170,9 +170,14 @@
 
             <div class="hero-deco">
                 <div class="hero-showcase-container">
-                    <div class="hero-showcase-badge">
-                        <span class="pulse-dot"></span>
-                        <span data-i18n="hero-showcase-badge">Live Catalog Spotlight</span>
+                    <div class="hero-showcase-header">
+                        <div class="hero-showcase-badge">
+                            <span class="pulse-dot"></span>
+                            <span data-i18n="hero-showcase-badge">Live Catalog Spotlight</span>
+                        </div>
+                        <button id="shuffle-spotlight-btn" type="button" class="hero-shuffle-btn" title="Acak game pilihan" aria-label="Acak game pilihan" data-i18n-title="shuffle-spotlight-title" data-i18n-aria-label="shuffle-spotlight-aria">
+                            <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                        </button>
                     </div>
                     
                     <!-- Floating Mini Game Cards (Rotates on Refresh) -->
@@ -632,6 +637,6 @@
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.24"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.25"></script>
 </body>
 </html>

@@ -167,7 +167,27 @@ img { transition: none !important; }
 .hero-sub { font-size: 0.92rem; color: var(--text-2); margin-bottom: 1.8rem; max-width: 480px; line-height: 1.7; }
 .search-wrap { display: flex; max-width: 560px; min-height: 44px; border: 1px solid var(--border-md); border-radius: var(--r-md); overflow: hidden; position: relative; background: var(--bg-surface); transition: border-color 0.2s ease, box-shadow 0.2s ease; }
 .search-wrap:focus-within { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-subtle); }
-.search-wrap.has-validation-error { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-bg); }
+@keyframes subtleShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+}
+@keyframes softSlideFadeIn {
+    0% { opacity: 0; transform: translateY(5px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+.search-wrap.has-validation-error {
+    border-color: var(--red);
+    box-shadow: 0 0 0 3px var(--red-bg);
+    animation: subtleShake 0.26s ease-in-out;
+}
+.search-validation-hint:not([hidden]) {
+    margin-top: 0.5rem;
+    font-size: 0.78rem;
+    color: var(--red);
+    font-weight: 500;
+    animation: softSlideFadeIn 0.2s ease-out;
+}
 .search-validation-hint { margin-top: 0.5rem; font-size: 0.78rem; color: var(--red); font-weight: 500; }
 .search-wrap input { flex: 1; min-height: 44px; background: transparent; border: none; outline: none; color: var(--text-1); font-family: var(--font-body); font-size: 0.92rem; padding: 0.6rem 1.2rem; }
 .search-wrap input::placeholder { color: var(--text-3); }
@@ -208,6 +228,12 @@ img { transition: none !important; }
     flex-direction: column;
     gap: 12px;
 }
+.hero-showcase-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
 .hero-showcase-badge {
     display: inline-flex;
     align-items: center;
@@ -218,6 +244,43 @@ img { transition: none !important; }
     text-transform: uppercase;
     letter-spacing: 0.5px;
     color: var(--text-2);
+}
+@keyframes shuffleSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+.hero-shuffle-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--border-md);
+    background: var(--bg-card);
+    color: var(--text-2);
+    font-size: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    flex-shrink: 0;
+    transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+.hero-shuffle-btn::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 44px;
+    min-height: 44px;
+}
+.hero-shuffle-btn:hover {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: var(--gold-subtle);
+}
+.hero-shuffle-btn.is-spinning i {
+    animation: shuffleSpin 0.36s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 .pulse-dot {
     width: 7px;
@@ -251,7 +314,7 @@ img { transition: none !important; }
     border-radius: var(--r-md);
     padding: 8px 10px;
     text-decoration: none;
-    transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+    transition: transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.18s ease, border-color 0.28s ease, box-shadow 0.28s ease;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
     position: relative;
     overflow: hidden;
@@ -617,8 +680,8 @@ img.img-error {
 /* STAGGERED FADE-IN ANIMATION CLASSES */
 .rec-card.stagger-anim {
     opacity: 0;
-    transform: translateY(20px);
-    transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transform: translateY(16px);
+    transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.25, 0.8, 0.25, 1) !important;
 }
 .rec-card.stagger-anim.show {
     opacity: 1;
@@ -782,6 +845,13 @@ img.img-error {
 .badge-pill i { margin-right: 5px; color: var(--gold); }
 .spotlight-profile-box { background: var(--bg-elevated); padding: 1.15rem 1.2rem; border-radius: var(--r-md); border: 1px solid var(--border-md); margin-bottom: 1.5rem; }
 .spotlight-profile-body { margin-top: 14px; border-top: 1px solid var(--border-md); padding-top: 14px; }
+@keyframes panelReveal {
+    0% { opacity: 0; transform: translateY(4px); }
+    100% { opacity: 1; transform: translateY(0); }
+}
+.spotlight-desc.is-expanding { animation: panelReveal 0.24s ease-out both; }
+.spotlight-profile-body.is-opening .spotlight-profile-intro,
+.spotlight-profile-body.is-opening .spotlight-profile-card { animation: panelReveal 0.26s ease-out both; }
 .spotlight-profile-intro { font-size: 0.75rem; color: var(--text-2); margin-bottom: 10px; line-height: 1.5; }
 .spotlight-profile-card { font-size: 0.75rem; color: var(--text-2); background: var(--bg-base); padding: 10px; border-radius: 4px; border: 1px solid var(--border); font-family: var(--font-mono); }
 .spotlight-profile-card-scroll { margin-bottom: 12px; max-height: 120px; overflow-y: auto; }
@@ -983,11 +1053,20 @@ img.img-error {
     cursor: pointer;
     transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
+@keyframes checkPop {
+    0% { transform: scale(0.55); opacity: 0.4; }
+    65% { transform: scale(1.2); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+}
 .btn-share:hover,
 .btn-share.is-copied {
     background: var(--gold);
     color: var(--gold-ink);
     border-color: var(--gold);
+}
+.btn-share.is-copied i,
+.gmodal-btn-secondary.is-copied i {
+    animation: checkPop 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 .filter-select {
     background: var(--bg-elevated);
@@ -1040,6 +1119,7 @@ img.img-error {
     flex-direction: column;
     align-items: center;
     gap: 0.75rem;
+    animation: softSlideFadeIn 0.22s ease-out;
 }
 .empty-filter-icon {
     font-size: 1.75rem;
@@ -1259,6 +1339,9 @@ img.img-error {
     }
     #game-detail-modal.show .modal-content {
         animation: modalSlideUpMobile 0.28s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+    }
+    #game-detail-modal.closing .modal-content {
+        animation: modalSlideDownMobile 0.16s cubic-bezier(0.4, 0, 1, 1) forwards !important;
     }
     #ai-modal .modal-content {
         margin-bottom: 1rem;
@@ -1553,9 +1636,17 @@ img.img-error {
     0% { opacity: 0; transform: scale(0.94) translateY(8px); }
     100% { opacity: 1; transform: scale(1) translateY(0); }
 }
+@keyframes modalPopOut {
+    0% { opacity: 1; transform: scale(1) translateY(0); }
+    100% { opacity: 0; transform: scale(0.95) translateY(6px); }
+}
 @keyframes modalSlideUpMobile {
     0% { opacity: 0; transform: translateY(32px); }
     100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes modalSlideDownMobile {
+    0% { opacity: 1; transform: translateY(0); }
+    100% { opacity: 0; transform: translateY(32px); }
 }
 html.modal-open,
 body.modal-open {
@@ -1582,6 +1673,13 @@ body.modal-open {
     backdrop-filter: blur(6px); 
     -webkit-backdrop-filter: blur(6px);
 }
+.modal-overlay.closing {
+    display: flex;
+    opacity: 0;
+    pointer-events: none;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+}
 .modal-content { 
     background: var(--bg-card); 
     border: 1px solid var(--gold-dim); 
@@ -1600,6 +1698,9 @@ body.modal-open {
 }
 .modal-overlay.show .modal-content { 
     animation: modalPopIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; 
+}
+.modal-overlay.closing .modal-content {
+    animation: modalPopOut 0.16s cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .modal-content::-webkit-scrollbar,
@@ -1833,7 +1934,16 @@ button:active,
         animation: none !important;
     }
     .xai-badge-with-score,
-    .xai-badge-no-score {
+    .xai-badge-no-score,
+    .btn-share.is-copied i,
+    .gmodal-btn-secondary.is-copied i,
+    .hero-shuffle-btn.is-spinning i,
+    .spotlight-desc.is-expanding,
+    .spotlight-profile-body.is-opening .spotlight-profile-intro,
+    .spotlight-profile-body.is-opening .spotlight-profile-card,
+    .search-wrap.has-validation-error,
+    .search-validation-hint:not([hidden]),
+    .empty-filter-box {
         animation: none !important;
         transform: none !important;
     }
