@@ -1,5 +1,5 @@
 /**
- * LevelFind — PC Game Recommendation System JS Application Code
+ * LevelFind: PC Game Recommendation System JS Application Code
  */
 
 // SAFE STORAGE & VALIDATION HELPERS
@@ -217,6 +217,8 @@ const i18nDict = {
         "search-placeholder": "Contoh: Elden Ring, Palworld...",
         "mini-search-placeholder": "Cari game...",
         "mini-search-submit-aria": "Cari game",
+        "logo-home-aria": "LevelFind - Beranda",
+        "loading-status-text": "Mencari rekomendasi game serupa...",
         "search-btn": "Temukan",
         "theme-btn-title": "Ganti Tema Mode",
         "theme-btn-aria": "Ganti Tema",
@@ -287,10 +289,12 @@ const i18nDict = {
         "similarity-tooltip-label": "Informasi Tingkat Kemiripan",
         "top_contrib_title": "Kecocokan Utama",
         "other_shared_title": "Kesamaan Lainnya",
-        "calc_method_title": "Sistem Cerdas",
+        "calc_method_title": "Metode Pencocokan",
         "calc_method_desc": "TF-IDF + Cosine Similarity",
         "view_xai_btn": "Kenapa Game Ini Cocok?",
         "tight_cluster_badge": "Skor Serupa",
+        "tight_cluster_badge_aria": "Beberapa game memiliki tingkat kemiripan yang sangat berdekatan.",
+        "tight-cluster-notice": "Beberapa game dalam daftar ini memiliki skor kemiripan yang sangat berdekatan, sehingga urutannya turut mempertimbangkan popularitas ulasan.",
         "sparse_only_badge": "Hanya Genre &amp; Tag",
         "sparse_only_badge_title": "Skor dihitung hanya dari kecocokan genre dan tag.",
         "target-sparse-banner": "Game referensi ini belum memiliki sinopsis lengkap di katalog kami. Skor kemiripan dihitung hanya dari genre dan tag, sehingga angka 100% menunjukkan kecocokan label dasar, bukan kesamaan cerita atau mekanik secara mendalam.",
@@ -306,11 +310,21 @@ const i18nDict = {
         "copied-text": "Tersalin!",
         "autocorrect-notice": "Hasil untuk '{actual}' (dikoreksi dari '{query}')",
         "error-not-found": "Game '{game_name}' tidak ditemukan dalam sistem kami.",
+        "error-unavailable-title": "Layanan Rekomendasi Tidak Tersedia",
+        "error-unavailable-sub": "Peladen gagal memuat data model saat ini. Silakan coba beberapa saat lagi.",
+        "error-ratelimit-title": "Batas Permintaan Tercapai",
+        "error-ratelimit-sub": "Terlalu banyak permintaan pencarian dalam waktu singkat. Tunggu sekitar 1 menit lalu coba lagi.",
+        "error-server-title": "Terjadi Kesalahan Peladen",
+        "error-server-sub": "Permintaan Anda belum dapat diproses saat ini. Silakan coba kembali beberapa saat lagi.",
+        "error-page404-title": "Halaman Tidak Ditemukan",
+        "error-page404-sub": "Tautan halaman yang Anda buka tidak tersedia. Gunakan pencarian atau kembali ke beranda.",
+        "error-request-title": "Permintaan Tidak Valid",
+        "error-request-sub": "Permintaan yang dikirim tidak dapat diproses oleh peladen.",
         "empty-filter-msg": "Tidak ada game rekomendasi yang cocok dengan kombinasi filter ini.",
         "modal-close-label": "Tutup",
         "hero-showcase-badge": "Katalog Pilihan Steam",
         "hero-showcase-hint": "Klik kartu untuk analisis rekomendasi instan",
-        "footer-text": "LevelFind &copy; 2026 &mdash; Sistem Rekomendasi Game PC"
+        "footer-text": "LevelFind &copy; 2026 | Sistem Rekomendasi Game PC"
     },
     en: {
         "hero-title": "Discover games with<br>similar mechanics &amp; <em>lore</em>",
@@ -320,7 +334,9 @@ const i18nDict = {
         "search-placeholder": "e.g., Elden Ring, Palworld...",
         "mini-search-placeholder": "Search game...",
         "mini-search-submit-aria": "Search game",
-        "search-btn": "Discover",
+        "logo-home-aria": "LevelFind - Home",
+        "loading-status-text": "Finding similar game recommendations...",
+        "search-btn": "Find Similar",
         "theme-btn-title": "Switch Theme Mode",
         "theme-btn-aria": "Switch Theme",
         "lang-btn-title": "Switch Language to Indonesian",
@@ -390,10 +406,12 @@ const i18nDict = {
         "similarity-tooltip-label": "Similarity Level Information",
         "top_contrib_title": "Top Matches",
         "other_shared_title": "Other Similarities",
-        "calc_method_title": "Smart System",
+        "calc_method_title": "Matching Method",
         "calc_method_desc": "TF-IDF + Cosine Similarity",
         "view_xai_btn": "View XAI Explanation",
         "tight_cluster_badge": "Similar Scores",
+        "tight_cluster_badge_aria": "Several games share a very close similarity level.",
+        "tight-cluster-notice": "Several games in this result set have nearly identical similarity scores, so ordering also reflects positive review volume.",
         "sparse_only_badge": "Genre &amp; Tag Only",
         "sparse_only_badge_title": "Score is based on genre and tag overlap only.",
         "target-sparse-banner": "This reference game has no full synopsis in our catalog. Similarity scores come from genres and tags only, so 100% reflects matching base labels rather than deep story or gameplay overlap.",
@@ -409,9 +427,19 @@ const i18nDict = {
         "copied-text": "Copied!",
         "autocorrect-notice": "Showing results for '{actual}' (corrected from '{query}')",
         "error-not-found": "Game '{game_name}' was not found in our system.",
+        "error-unavailable-title": "Recommendation Service Unavailable",
+        "error-unavailable-sub": "The server could not load model data right now. Please try again shortly.",
+        "error-ratelimit-title": "Rate Limit Reached",
+        "error-ratelimit-sub": "Too many search requests in a short period. Please wait about a minute and try again.",
+        "error-server-title": "Server Error Occurred",
+        "error-server-sub": "Your request could not be processed right now. Please try again shortly.",
+        "error-page404-title": "Page Not Found",
+        "error-page404-sub": "The page you requested does not exist. Use the search box or return home.",
+        "error-request-title": "Invalid Request",
+        "error-request-sub": "The submitted request could not be processed by the server.",
         "empty-filter-msg": "No recommended games match this filter combination.",
         "modal-close-label": "Close",
-        "footer-text": "LevelFind &copy; 2026 &mdash; PC Game Recommendation System"
+        "footer-text": "LevelFind &copy; 2026 | PC Game Recommendation System"
     }
 };
 
@@ -487,11 +515,26 @@ function syncOpenGameModalLanguage(safeLang) {
     const gmodalEl = document.getElementById('game-detail-modal');
     if (!gmodalEl || !gmodalEl.classList.contains('show') || activeCard.length === 0) return;
 
-    const activeXaiText = (safeLang === 'en') ? (xaiEn || xaiId) : (xaiId || xaiEn);
+    const xaiId = activeCard.attr('data-xai-id') || activeCard.attr('data-exp-id') || '';
+    const xaiEn = activeCard.attr('data-xai-en') || activeCard.attr('data-exp-en') || '';
+    let activeXaiText = (safeLang === 'en') ? (xaiEn || xaiId) : (xaiId || xaiEn);
+    if (!activeXaiText) {
+        let parsedFeatures = null;
+        try {
+            parsedFeatures = JSON.parse(activeCard.attr('data-top-features') || '{}');
+        } catch (err) {
+            parsedFeatures = null;
+        }
+        const normalizedFeatures = normalizeTopFeaturesList(parsedFeatures);
+        if (normalizedFeatures.length > 0) {
+            activeXaiText = generateXaiText(normalizedFeatures, safeLang);
+        }
+    }
     $('#gmodal-xai').text(activeXaiText);
 
     const simPct = activeCard.attr('data-similarity-pct') || activeCard.attr('data-match-val') || '90';
     const isSparseMatch = (activeCard.attr('data-is-sparse-match') === 'true') || (activeCard.attr('data-is-sparse') === 'true');
+    const isTightCluster = activeCard.attr('data-is-tight-cluster') === 'true';
     $('#gmodal-match').text(formatMatchScoreText(simPct, safeLang, isSparseMatch));
 
     const priceNum = parseFloat(activeCard.attr('data-price'));
@@ -514,6 +557,10 @@ function syncOpenGameModalLanguage(safeLang) {
     if (isSparseMatch) {
         const sparseMsg = getI18nValue(safeLang, 'sparse-notice') || '';
         $('#gmodal-sparse-notice-text').text(sparseMsg);
+    }
+    if (isTightCluster) {
+        const tightMsg = getI18nValue(safeLang, 'tight-cluster-notice') || '';
+        $('#gmodal-tight-notice-text').text(tightMsg);
     }
 }
 
@@ -591,7 +638,7 @@ function updateDOMText(lang, isInitialLoad = false) {
     $('.rec-rating[data-rating-tier]').each(function() {
         const $r = $(this);
         const info = getSteamRatingInfo($r.attr('data-rating-pct'), $r.attr('data-rating-total'), 0, safeLang);
-        $r.attr('title', info.fullLabel);
+        $r.attr('aria-label', info.fullLabel);
     });
 
     $('[data-i18n-placeholder]').each(function() {
@@ -611,7 +658,8 @@ function updateDOMText(lang, isInitialLoad = false) {
     }
 
     const $errorMsg = $('.error-msg');
-    if ($errorMsg.length > 0 && $errorMsg.attr('data-error-type') !== 'model_unavailable') {
+    const errorType = ($errorMsg.attr('data-error-type') || 'not_found').trim();
+    if ($errorMsg.length > 0 && errorType === 'not_found') {
         let gameName = $errorMsg.attr('data-search-query') || '';
         let templateStr = getI18nValue(safeLang, 'error-not-found');
         if (templateStr && gameName) {
@@ -667,13 +715,8 @@ function updateDOMText(lang, isInitialLoad = false) {
         $('[data-i18n="load-more-btn"]').text(btnText);
     }
 
-    $('.badge-tight-cluster').each(function() {
-        let titleText = (safeLang === 'en') ? $(this).data('title-en') : $(this).data('title-id');
-        $(this).attr('title', titleText);
-    });
-
     if (safeLang === 'id') {
-        $('.spotlight-synopsis-notice, .spotlight-main-synopsis-notice').show();
+        $('.spotlight-main-synopsis-notice').show();
         let modalDesc = $('#gmodal-desc').text().trim();
         let isFallback = $('#gmodal-desc').find('[data-i18n="fallback_desc"]').length > 0;
         if (modalDesc && modalDesc !== 'nan' && !isFallback) {
@@ -686,6 +729,7 @@ function updateDOMText(lang, isInitialLoad = false) {
     }
 
     syncOpenGameModalLanguage(safeLang);
+    syncAllCustomSelects();
 
     let activeToggleBtn = $('.btn-toggle-other-features');
     if (activeToggleBtn.length > 0) {
@@ -745,6 +789,11 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
             hideMenu();
             return;
         }
+        const viewportH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 600;
+        const availableBelow = viewportH - rect.bottom - 12;
+        const maxH = Math.max(120, Math.min(320, Math.floor(availableBelow)));
+        menu.style.maxHeight = `${maxH}px`;
+
         const menuWidth = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
         if (isSticky) {
             const clampedLeft = Math.max(8, Math.min(rect.left, window.innerWidth - menuWidth - 8));
@@ -790,6 +839,7 @@ function attachAutocomplete(inputEl, wrapEl, options = {}) {
             hideMenu();
             return;
         }
+        closeAllCustomSelects();
 
         items.forEach((item, idx) => {
             const li = document.createElement("li");
@@ -961,6 +1011,278 @@ function initNativeAutocomplete() {
     }
 }
 
+// 2.5 CUSTOM ACCESSIBLE SELECT DROPDOWNS (AVOIDS OVERSIZED MOBILE OS SELECT POPUPS)
+const customSelectControllers = [];
+
+function closeAllCustomSelects(exceptMenu = null) {
+    customSelectControllers.forEach(ctrl => {
+        if (ctrl.menu !== exceptMenu && ctrl.isOpen()) {
+            ctrl.close(false);
+        }
+    });
+}
+
+function syncAllCustomSelects() {
+    customSelectControllers.forEach(ctrl => ctrl.sync());
+}
+
+function attachCustomSelect(selectEl, options = {}) {
+    if (!selectEl || selectEl.dataset.customSelectAttached === 'true') return;
+    selectEl.dataset.customSelectAttached = 'true';
+
+    const menuId = `${selectEl.id || 'select'}-listbox`;
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = `custom-select-trigger ${options.triggerClass || ''}`.trim();
+    trigger.setAttribute('data-for', selectEl.id || '');
+    trigger.setAttribute('role', 'combobox');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-controls', menuId);
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'custom-select-trigger-label';
+    const chevron = document.createElement('i');
+    chevron.className = 'fas fa-chevron-down custom-select-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    trigger.appendChild(labelSpan);
+    trigger.appendChild(chevron);
+
+    selectEl.classList.add('native-select-hidden');
+    selectEl.setAttribute('tabindex', '-1');
+    selectEl.setAttribute('aria-hidden', 'true');
+    selectEl.parentNode.insertBefore(trigger, selectEl.nextSibling);
+
+    const menu = document.createElement('ul');
+    menu.id = menuId;
+    menu.className = 'custom-select-menu';
+    menu.setAttribute('role', 'listbox');
+    document.body.appendChild(menu);
+
+    let activeIdx = -1;
+
+    function rebuildOptions() {
+        menu.textContent = '';
+        const selectedVal = selectEl.value;
+        Array.from(selectEl.options).forEach((opt, idx) => {
+            const li = document.createElement('li');
+            li.id = `${menuId}-opt-${idx}`;
+            li.className = 'custom-select-option';
+            li.setAttribute('role', 'option');
+            li.setAttribute('data-value', opt.value);
+
+            const isSel = opt.value === selectedVal;
+            li.setAttribute('aria-selected', isSel ? 'true' : 'false');
+            if (isSel) {
+                li.classList.add('is-selected');
+            }
+
+            const textSpan = document.createElement('span');
+            textSpan.textContent = opt.textContent;
+            const checkIcon = document.createElement('i');
+            checkIcon.className = 'fas fa-check custom-select-check';
+            checkIcon.setAttribute('aria-hidden', 'true');
+
+            li.appendChild(textSpan);
+            li.appendChild(checkIcon);
+            li.addEventListener('click', (e) => {
+                e.stopPropagation();
+                chooseOption(idx);
+            });
+            menu.appendChild(li);
+        });
+    }
+
+    function sync() {
+        const opts = Array.from(selectEl.options);
+        const selIdx = Math.max(0, selectEl.selectedIndex);
+        const selOpt = opts[selIdx];
+        labelSpan.textContent = selOpt ? selOpt.textContent : '';
+
+        const accessibleLabel = selectEl.getAttribute('aria-label') || selectEl.getAttribute('title') || '';
+        if (accessibleLabel) {
+            trigger.setAttribute('aria-label', accessibleLabel);
+        }
+        rebuildOptions();
+    }
+
+    function positionMenu() {
+        const rect = trigger.getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+            close(false);
+            return;
+        }
+        const viewportH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 600;
+        const triggerWidth = rect.width;
+
+        const spaceBelow = viewportH - rect.bottom - 10;
+        const spaceAbove = rect.top - 10;
+        const openUpward = spaceBelow < 160 && spaceAbove > spaceBelow;
+        const availSpace = openUpward ? spaceAbove : spaceBelow;
+        const maxH = Math.max(120, Math.min(280, Math.floor(availSpace)));
+
+        menu.style.maxHeight = `${maxH}px`;
+        menu.style.width = `${triggerWidth}px`;
+        menu.style.minWidth = `${triggerWidth}px`;
+        menu.style.maxWidth = `${triggerWidth}px`;
+        menu.style.left = `${rect.left + window.scrollX}px`;
+
+        if (openUpward) {
+            menu.style.visibility = 'hidden';
+            menu.classList.add('show');
+            const renderedH = Math.min(menu.scrollHeight, maxH);
+            menu.style.top = `${Math.max(8, rect.top + window.scrollY - renderedH - 4)}px`;
+            menu.style.visibility = '';
+        } else {
+            menu.style.top = `${rect.bottom + window.scrollY + 4}px`;
+        }
+    }
+
+    function highlightOption(idx) {
+        const items = menu.querySelectorAll('.custom-select-option');
+        if (!items.length) return;
+        activeIdx = Math.max(0, Math.min(idx, items.length - 1));
+        items.forEach((item, i) => {
+            if (i === activeIdx) {
+                item.classList.add('is-active');
+                trigger.setAttribute('aria-activedescendant', item.id);
+                item.scrollIntoView({ block: 'nearest' });
+            } else {
+                item.classList.remove('is-active');
+            }
+        });
+    }
+
+    function isOpen() {
+        return menu.classList.contains('show');
+    }
+
+    function open() {
+        closeAllCustomSelects(menu);
+        $('.custom-autocomplete-menu').removeClass('show');
+        rebuildOptions();
+        positionMenu();
+        menu.classList.add('show');
+        trigger.setAttribute('aria-expanded', 'true');
+        const selIdx = Math.max(0, selectEl.selectedIndex);
+        highlightOption(selIdx);
+    }
+
+    function close(restoreFocus = false) {
+        if (!isOpen()) return;
+        menu.classList.remove('show');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.removeAttribute('aria-activedescendant');
+        activeIdx = -1;
+        if (restoreFocus) {
+            trigger.focus({ preventScroll: true });
+        }
+    }
+
+    function chooseOption(idx) {
+        const opts = Array.from(selectEl.options);
+        const picked = opts[idx];
+        if (!picked) return;
+        const changed = selectEl.value !== picked.value;
+        selectEl.value = picked.value;
+        sync();
+        close(true);
+        if (changed) {
+            $(selectEl).trigger('change');
+        }
+    }
+
+    trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (isOpen()) {
+            close(false);
+        } else {
+            open();
+        }
+    });
+
+    trigger.addEventListener('keydown', (e) => {
+        const itemCount = selectEl.options.length;
+        if (!itemCount) return;
+
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (!isOpen()) {
+                open();
+            } else {
+                highlightOption((activeIdx + 1) % itemCount);
+            }
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!isOpen()) {
+                open();
+            } else {
+                highlightOption((activeIdx - 1 + itemCount) % itemCount);
+            }
+        } else if (e.key === 'Home' && isOpen()) {
+            e.preventDefault();
+            highlightOption(0);
+        } else if (e.key === 'End' && isOpen()) {
+            e.preventDefault();
+            highlightOption(itemCount - 1);
+        } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            if (!isOpen()) {
+                open();
+            } else if (activeIdx >= 0) {
+                chooseOption(activeIdx);
+            } else {
+                close(false);
+            }
+        } else if (e.key === 'Escape' && isOpen()) {
+            e.preventDefault();
+            e.stopPropagation();
+            close(true);
+        } else if (e.key === 'Tab' && isOpen()) {
+            close(false);
+        }
+    });
+
+    selectEl.addEventListener('change', sync);
+
+    window.addEventListener('resize', () => {
+        if (isOpen()) positionMenu();
+    });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => {
+            if (isOpen()) positionMenu();
+        });
+    }
+    window.addEventListener('scroll', () => {
+        if (isOpen()) close(false);
+    }, { passive: true });
+
+    sync();
+    customSelectControllers.push({ menu, isOpen, close, sync });
+}
+
+function initCustomSelects() {
+    attachCustomSelect(document.getElementById('top_n_select'), {
+        triggerClass: 'custom-select-trigger--topn'
+    });
+    attachCustomSelect(document.getElementById('filter-genre'), {
+        triggerClass: 'custom-select-trigger--filter'
+    });
+    attachCustomSelect(document.getElementById('filter-price'), {
+        triggerClass: 'custom-select-trigger--filter'
+    });
+    attachCustomSelect(document.getElementById('sort-grid'), {
+        triggerClass: 'custom-select-trigger--filter custom-select-trigger--full'
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.custom-select-menu') && !e.target.closest('.custom-select-trigger')) {
+            closeAllCustomSelects();
+        }
+    });
+}
+
 // MAIN DOM READY INITIALIZATION
 $(document).ready(function() {
     const html = document.documentElement;
@@ -968,8 +1290,9 @@ $(document).ready(function() {
     // Set initial language from central state (skip hero innerHTML rewrite when default 'id')
     setLang(currentLang, false, true);
 
-    // Inisialisasi Native Autocomplete Vanilla JS
+    // Inisialisasi Native Autocomplete & Custom Select Dropdowns
     initNativeAutocomplete();
+    initCustomSelects();
 
     // 1. THEME TOGGLE (DARK / LIGHT MODE WITH MORPH ANIMATION & LOCALSTORAGE)
     document.getElementById("theme-btn").addEventListener("click", function() {
@@ -1407,6 +1730,40 @@ $(document).ready(function() {
         }
     });
 
+    function showSearchSkeleton(topNVal) {
+        const safeCount = Math.min(Math.max(parseInt(topNVal, 10) || 12, 1), 24);
+        const fadeMs = isReducedMotionPreferred() ? 0 : 180;
+        const loadingLabel = getI18nValue(currentLang, 'loading-status-text')
+            || (currentLang === 'en' ? 'Finding similar game recommendations...' : 'Mencari rekomendasi game serupa...');
+
+        $(".container").stop(true, true).fadeOut(fadeMs, function() {
+            const skeletonCardHtml = `
+                <div class="skeleton-card-wrapper">
+                    <div class="skeleton skeleton-card-img"></div>
+                    <div class="skeleton-card-row">
+                        <div class="skeleton skeleton-line-lg"></div>
+                        <div class="skeleton skeleton-line-sm"></div>
+                    </div>
+                    <div class="skeleton skeleton-line-md"></div>
+                    <div class="skeleton skeleton-line-desc"></div>
+                    <div class="skeleton skeleton-card-btn"></div>
+                </div>
+            `;
+            const skeletonHtml = `
+                <div class="loading-status-banner" role="status" aria-live="polite">
+                    <i class="fas fa-circle-notch fa-spin" aria-hidden="true"></i>
+                    <span>${escapeHtml(loadingLabel)}</span>
+                </div>
+                <div class="skeleton skeleton-spotlight"></div>
+                <div class="section-header skeleton-section-header"><span class="skeleton skeleton-section-title"></span></div>
+                <div class="rec-grid">
+                    ${Array(safeCount).fill(skeletonCardHtml).join('')}
+                </div>
+            `;
+            $(this).html(skeletonHtml).fadeIn(isReducedMotionPreferred() ? 0 : 250);
+        });
+    }
+
     $('form').on('submit', function(e) {
         let $form = $(this);
         let $queryInput = $form.find('input[name="game_title"], input[name="q"]').first();
@@ -1434,31 +1791,17 @@ $(document).ready(function() {
 
         let $topNInput = $form.find('select[name="top_n"], input[name="top_n"]').first();
         let rawTopN = parseInt($topNInput.val(), 10) || parseInt($("#top_n_select").val(), 10) || 12;
-        let topNVal = Math.min(Math.max(Number.isFinite(rawTopN) ? rawTopN : 12, 1), 24);
-        const fadeMs = isReducedMotionPreferred() ? 0 : 180;
+        showSearchSkeleton(rawTopN);
+    });
 
-        $(".container").fadeOut(fadeMs, function() {
-            let skeletonCardHtml = `
-                <div class="skeleton-card-wrapper">
-                    <div class="skeleton skeleton-card-img"></div>
-                    <div class="skeleton-card-row">
-                        <div class="skeleton skeleton-line-lg"></div>
-                        <div class="skeleton skeleton-line-sm"></div>
-                    </div>
-                    <div class="skeleton skeleton-line-md"></div>
-                    <div class="skeleton skeleton-line-desc"></div>
-                    <div class="skeleton skeleton-card-btn"></div>
-                </div>
-            `;
-            let skeletonHtml = `
-                <div class="skeleton skeleton-spotlight"></div>
-                <div class="section-header skeleton-section-header"><span class="skeleton skeleton-section-title"></span></div>
-                <div class="rec-grid">
-                    ${Array(topNVal).fill(skeletonCardHtml).join('')}
-                </div>
-            `;
-            $(this).html(skeletonHtml).fadeIn(isReducedMotionPreferred() ? 0 : 250);
-        });
+    // Show accessible loading skeleton on quick-pick, spotlight, history, or error suggestion link click
+    $(document).on('click', 'a.suggestion-chip, a.preview-mini-card, a.hist-chip-link', function(e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+            return;
+        }
+        if (this.target && this.target !== '_self') return;
+        const selectedTopN = parseInt($("#top_n_select").val(), 10) || 12;
+        showSearchSkeleton(selectedTopN);
     });
 
     // 5. CLIENT-SIDE SORTING, FILTERING & LOAD MORE SYNCHRONIZATION
@@ -1593,9 +1936,15 @@ $(document).ready(function() {
         applyGridChange((shouldAnimate) => {
             $("#filter-genre").val("all");
             $("#filter-price").val("all");
+            syncAllCustomSelects();
             syncCardsVisibility(shouldAnimate);
         });
-        $("#filter-genre").trigger("focus");
+        const $genreTrigger = $('.custom-select-trigger[data-for="filter-genre"]');
+        if ($genreTrigger.length) {
+            $genreTrigger.trigger("focus");
+        } else {
+            $("#filter-genre").trigger("focus");
+        }
     });
 
     $("#sort-grid").on("change", function() {
@@ -2010,6 +2359,7 @@ $(document).ready(function() {
             xaiEn: card.attr('data-xai-en') || card.attr('data-exp-en') || '',
             isSparse: card.attr('data-is-sparse') === 'true',
             isSparseMatch: (card.attr('data-is-sparse-match') === 'true') || (card.attr('data-is-sparse') === 'true'),
+            isTightCluster: card.attr('data-is-tight-cluster') === 'true',
             ratingScore: card.attr('data-rating') || '0',
             ratingTotal: card.attr('data-rating-total') || '0',
             ratingPositive: card.attr('data-rating-positive') || '0',
@@ -2147,6 +2497,14 @@ $(document).ready(function() {
             $('#gmodal-sparse-notice').show();
         } else {
             $('#gmodal-sparse-notice').hide();
+        }
+
+        if (data.isTightCluster) {
+            const tightMsg = getI18nValue(currentLang, 'tight-cluster-notice') || '';
+            $('#gmodal-tight-notice-text').text(tightMsg);
+            $('#gmodal-tight-notice').show();
+        } else {
+            $('#gmodal-tight-notice').hide();
         }
 
         $('#gmodal-top-features').html(renderFeatureList(data.topFeatures, true));

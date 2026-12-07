@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="{% if target_game and target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | truncate(160) }}{% else %}LevelFind — Temukan rekomendasi game paling akurat berdasarkan game favoritmu, didukung AI dengan analisis TF-IDF &amp; Cosine Similarity.{% endif %}">
+    <meta name="description" content="{% if target_game and target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | truncate(160) }}{% else %}LevelFind: Temukan rekomendasi game paling akurat berdasarkan game favoritmu, didukung AI dengan analisis TF-IDF &amp; Cosine Similarity.{% endif %}">
     
     <!-- Open Graph & Social Meta Tags -->
-    <meta property="og:title" content="{% if actual_title %}{{ actual_title }} — Rekomendasi Serupa | LevelFind{% else %}LevelFind — Sistem Rekomendasi Game{% endif %}">
+    <meta property="og:title" content="{% if actual_title %}{{ actual_title }} - Rekomendasi Serupa | LevelFind{% else %}LevelFind - Sistem Rekomendasi Game{% endif %}">
     <meta property="og:description" content="{% if target_game and target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | truncate(160) }}{% else %}Temukan rekomendasi game paling akurat berdasarkan game favoritmu.{% endif %}">
     <meta property="og:type" content="website">
     {% if target_game and target_game['header_image'] and target_game['header_image'] != 'nan' %}
@@ -16,11 +16,11 @@
     {% else %}
     <meta name="twitter:card" content="summary">
     {% endif %}
-    <meta name="twitter:title" content="{% if actual_title %}{{ actual_title }} — Rekomendasi Serupa | LevelFind{% else %}LevelFind — Sistem Rekomendasi Game{% endif %}">
+    <meta name="twitter:title" content="{% if actual_title %}{{ actual_title }} - Rekomendasi Serupa | LevelFind{% else %}LevelFind - Sistem Rekomendasi Game{% endif %}">
     <meta name="twitter:description" content="{% if target_game and target_game['short_description'] and target_game['short_description'] != 'nan' %}{{ target_game['short_description'] | striptags | truncate(160) }}{% else %}Temukan rekomendasi game paling akurat berdasarkan game favoritmu.{% endif %}">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0c0d'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='30' fill='%23c9993f'%3ELF%3C/text%3E%3C/svg%3E">
 
-    <title>{% if actual_title %}{{ actual_title }} — Rekomendasi Serupa | LevelFind{% else %}LevelFind — Sistem Rekomendasi Game{% endif %}</title>
+    <title>{% if actual_title %}{{ actual_title }} - Rekomendasi Serupa | LevelFind{% else %}LevelFind - Sistem Rekomendasi Game{% endif %}</title>
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,7 +28,7 @@
     <link rel="preconnect" href="https://code.jquery.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" referrerpolicy="no-referrer">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.29">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=2.32">
     <script src="{{ url_for('static', filename='js/theme-init.js') }}?v=2.17"></script>
 
     {% if json_ld %}
@@ -68,7 +68,7 @@
         {% if compact %}
             {% if s > 0 %}
                 <span class="rec-rating"
-                      title="{{ rating_tier }} ({{ '%.0f'|format(s) }}%){% if tot|int > 0 %} • {{ '{:,}'.format(tot|int)|replace(',', '.') }} ulasan{% endif %}"
+                      aria-label="{{ rating_tier }} ({{ '%.0f'|format(s) }}%){% if tot|int > 0 %} - {{ '{:,}'.format(tot|int)|replace(',', '.') }} ulasan{% endif %}"
                       data-rating-tier="{{ rating_tier }}"
                       data-rating-pct="{{ '%.0f'|format(s) }}"
                       data-rating-total="{{ tot|int }}">
@@ -76,7 +76,7 @@
                 </span>
             {% else %}
                 <span class="rec-rating"
-                      title="Belum ada ulasan yang cukup"
+                      aria-label="Belum ada ulasan yang cukup"
                       data-rating-tier=""
                       data-rating-pct="0"
                       data-rating-total="0">
@@ -96,9 +96,9 @@
     {% endmacro %}
 
     <nav class="navbar">
-        <div class="logo">
+        <a href="/" class="logo" aria-label="LevelFind - Beranda" data-i18n-aria-label="logo-home-aria">
             <i class="fas fa-gamepad logo-icon" aria-hidden="true"></i> Level<span>Find</span>
-        </div>
+        </a>
         <form id="mini-search" action="/" method="GET" autocomplete="off" style="display: none;" novalidate>
             <div class="mini-search-wrap">
                 <input id="mini-search-input" type="text" name="q" placeholder="Cari game..." data-i18n-placeholder="mini-search-placeholder" required>
@@ -146,12 +146,43 @@
                 </div>
 
                 {% if error %}
+                {% if error_type == 'model_unavailable' %}
+                    {% set err_title_key = 'error-unavailable-title' %}
+                    {% set err_title_default = 'Layanan Rekomendasi Tidak Tersedia' %}
+                    {% set err_sub_key = 'error-unavailable-sub' %}
+                    {% set err_sub_default = 'Peladen gagal memuat data model saat ini. Silakan coba beberapa saat lagi.' %}
+                {% elif error_type == 'rate_limited' %}
+                    {% set err_title_key = 'error-ratelimit-title' %}
+                    {% set err_title_default = 'Batas Permintaan Tercapai' %}
+                    {% set err_sub_key = 'error-ratelimit-sub' %}
+                    {% set err_sub_default = 'Terlalu banyak permintaan pencarian dalam waktu singkat. Tunggu sekitar 1 menit lalu coba lagi.' %}
+                {% elif error_type == 'server_error' %}
+                    {% set err_title_key = 'error-server-title' %}
+                    {% set err_title_default = 'Terjadi Kesalahan Peladen' %}
+                    {% set err_sub_key = 'error-server-sub' %}
+                    {% set err_sub_default = 'Permintaan Anda belum dapat diproses saat ini. Silakan coba kembali beberapa saat lagi.' %}
+                {% elif error_type == 'page_not_found' %}
+                    {% set err_title_key = 'error-page404-title' %}
+                    {% set err_title_default = 'Halaman Tidak Ditemukan' %}
+                    {% set err_sub_key = 'error-page404-sub' %}
+                    {% set err_sub_default = 'Tautan halaman yang Anda buka tidak tersedia. Gunakan pencarian atau kembali ke beranda.' %}
+                {% elif error_type in ['bad_request', 'payload_too_large', 'method_not_allowed', 'unsupported_media_type'] %}
+                    {% set err_title_key = 'error-request-title' %}
+                    {% set err_title_default = 'Permintaan Tidak Valid' %}
+                    {% set err_sub_key = 'error-request-sub' %}
+                    {% set err_sub_default = 'Permintaan yang dikirim tidak dapat diproses oleh peladen.' %}
+                {% else %}
+                    {% set err_title_key = 'not-found-title' %}
+                    {% set err_title_default = 'Game Tidak Ditemukan' %}
+                    {% set err_sub_key = 'not-found-sub' %}
+                    {% set err_sub_default = 'Coba periksa kembali ejaan Anda atau masukkan judul game populer lain.' %}
+                {% endif %}
                 <div class="empty-state error-empty-state">
                     <div class="empty-icon error-empty-icon">
                         <i class="fas fa-search-minus" aria-hidden="true"></i>
                     </div>
-                    <h3 class="error-empty-title" data-i18n="not-found-title">Game Tidak Ditemukan</h3>
-                    <p class="error-empty-sub" data-i18n="not-found-sub">Coba periksa kembali ejaan Anda atau masukkan judul game populer lain.</p>
+                    <h2 class="error-empty-title" data-i18n="{{ err_title_key }}">{{ err_title_default }}</h2>
+                    <p class="error-empty-sub" data-i18n="{{ err_sub_key }}">{{ err_sub_default }}</p>
                     <div class="error-msg error-empty-badge" data-search-query="{{ search_query }}"{% if error_type %} data-error-type="{{ error_type }}"{% endif %}><i class="fas fa-exclamation-circle" aria-hidden="true"></i> <span class="error-text">{{ error }}</span></div>
                     
                     {% if suggestions %}
@@ -173,7 +204,7 @@
                     <div class="hero-showcase-header">
                         <div class="hero-showcase-badge">
                             <span class="pulse-dot"></span>
-                            <span data-i18n="hero-showcase-badge">Live Catalog Spotlight</span>
+                            <span data-i18n="hero-showcase-badge">Katalog Pilihan Steam</span>
                         </div>
                     </div>
                     
@@ -221,13 +252,13 @@
 
                     <div class="hero-showcase-footer">
                         <i class="fas fa-search-plus hero-showcase-icon" aria-hidden="true"></i>
-                        <span data-i18n="hero-showcase-hint">Klik kartu untuk menjelajah rekomendasi instan</span>
+                        <span data-i18n="hero-showcase-hint">Klik kartu untuk analisis rekomendasi instan</span>
                     </div>
                 </div>
             </div>
     </section>
 
-    <div class="container">
+    <main class="container">
         {% if recommendations is defined and recommendations is not none %}
             {% for row in recommendations %}
                 {% if loop.first %}
@@ -325,14 +356,6 @@
                                 
                                 <div class="spotlight-profile-card spotlight-profile-card-scroll">
                                     <strong class="spotlight-profile-card-label" data-i18n="synopsis-label">Sinopsis / Deskripsi Game</strong>
-                                    
-                                    {% set has_spotlight_desc = (row['short_description'] is string and row['short_description'] and row['short_description'] != 'nan') or (row['detailed_description'] is string and row['detailed_description'] and row['detailed_description'] != 'nan') %}
-                                    {% if has_spotlight_desc %}
-                                    <div class="synopsis-lang-notice spotlight-synopsis-notice">
-                                        <i class="fas fa-language" aria-hidden="true"></i>
-                                        <span data-i18n="synopsis-lang-notice-text">Sinopsis ini ditampilkan dalam Bahasa Inggris karena developer game belum menyediakan terjemahan resmi Bahasa Indonesia di Steam.</span>
-                                    </div>
-                                    {% endif %}
 
                                     {% if row['short_description'] is string and row['short_description'] and row['short_description'] != 'nan' %}
                                         {{ row['short_description'] | striptags }}
@@ -420,6 +443,7 @@
                          data-tags-raw="{{ row['tags'] if 'tags' in row else '' }}"
                          data-is-sparse="{{ 'true' if ('is_sparse_corpus' in row and row['is_sparse_corpus']) else 'false' }}"
                          data-is-sparse-match="{{ 'true' if is_sparse_match else 'false' }}"
+                         data-is-tight-cluster="{{ 'true' if ('is_tight_cluster' in row and row['is_tight_cluster']) else 'false' }}"
                          data-desc="{{ (row['short_description'] | striptags) if ('short_description' in row and row['short_description'] and row['short_description'] != 'nan') else (row['detailed_description'] | striptags | truncate(250)) if ('detailed_description' in row and row['detailed_description'] and row['detailed_description'] != 'nan') else '' }}"
                          data-exp-id="{{ row['xai_explanation']['xai_text_id'] if 'xai_explanation' in row and 'xai_text_id' in row['xai_explanation'] else row['xai_text_id'] if 'xai_text_id' in row else '' }}"
                          data-exp-en="{{ row['xai_explanation']['xai_text_en'] if 'xai_explanation' in row and 'xai_text_en' in row['xai_explanation'] else row['xai_text_en'] if 'xai_text_en' in row else '' }}">
@@ -440,7 +464,7 @@
                             
                         </div>
                         <div class="rec-card-body">
-                            <p class="rec-card-name" title="{{ row['name'] }}">{{ row['name'] }}</p>
+                            <p class="rec-card-name">{{ row['name'] }}</p>
                             <div class="rec-meta-row">
                                 {{ render_rating(row['rating_score'] if 'rating_score' in row else 0, row['total_reviews'] if 'total_reviews' in row else 0, row['positive_reviews'] if 'positive_reviews' in row else 0, compact=True) }}
                                 <span class="rec-card-price">
@@ -450,17 +474,16 @@
                             <div class="rec-mini-tags">
                                 {% if is_sparse_match %}
                                     <span class="badge-sparse-only"
-                                          title="Skor dihitung hanya dari kecocokan genre dan tag."
-                                          data-i18n-title="sparse_only_badge_title">
+                                          aria-label="Skor dihitung hanya dari kecocokan genre dan tag."
+                                          data-i18n-aria-label="sparse_only_badge_title">
                                         <i class="fas fa-tags" aria-hidden="true"></i>
                                         <span data-i18n="sparse_only_badge">Hanya Genre &amp; Tag</span>
                                     </span>
                                 {% endif %}
                                 {% if 'is_tight_cluster' in row and row['is_tight_cluster'] %}
-                                    <span class="badge-tight-cluster" 
-                                          title="Beberapa game memiliki tingkat kemiripan yang sangat berdekatan."
-                                          data-title-id="Beberapa game memiliki tingkat kemiripan yang sangat berdekatan."
-                                          data-title-en="Several games share a very close similarity level.">
+                                    <span class="badge-tight-cluster"
+                                          aria-label="Beberapa game memiliki tingkat kemiripan yang sangat berdekatan."
+                                          data-i18n-aria-label="tight_cluster_badge_aria">
                                         <i class="fas fa-layer-group" aria-hidden="true"></i>
                                         <span data-i18n="tight_cluster_badge">Skor Serupa</span>
                                     </span>
@@ -496,7 +519,7 @@
         {% else %}
             <div class="empty-state">
                 <div class="empty-icon"><i class="fas fa-gamepad" aria-hidden="true"></i></div>
-                <h3 data-i18n="no-search-title">Belum ada pencarian</h3>
+                <h2 data-i18n="no-search-title">Belum ada pencarian</h2>
                 <p data-i18n="no-search-sub">Ketik nama game favoritmu di atas untuk menghitung kecocokan mekanik, tag, dan sinopsis dari katalog Steam.</p>
                 <div class="empty-suggestions-wrap">
                     <span class="empty-suggestions-label" data-i18n="empty-suggestions-label">Atau coba game populer ini:</span>
@@ -510,10 +533,10 @@
                 </div>
             </div>
         {% endif %}
-    </div>
+    </main>
 
     <footer class="footer">
-        <span class="footer-note" data-i18n="footer-text">LevelFind &copy; 2026 &mdash; Sistem Rekomendasi Game PC</span>
+        <span class="footer-note" data-i18n="footer-text">LevelFind &copy; 2026 | Sistem Rekomendasi Game PC</span>
         <span class="footer-note">TF-IDF &middot; Cosine Similarity &middot; Content-Based Filtering</span>
     </footer>
 
@@ -588,6 +611,13 @@
                                 <span id="gmodal-sparse-notice-text"></span>
                             </div>
                         </div>
+
+                        <div id="gmodal-tight-notice" class="gmodal-tight-notice" style="display: none;">
+                            <div class="gmodal-tight-notice-inner">
+                                <i class="fas fa-layer-group" aria-hidden="true"></i>
+                                <span id="gmodal-tight-notice-text" data-i18n="tight-cluster-notice"></span>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="gmodal-feature-box">
@@ -610,7 +640,7 @@
                     </div>
 
                     <div class="gmodal-method-row">
-                        <strong class="gmodal-section-label" data-i18n="calc_method_title">Sistem Cerdas</strong>
+                        <strong class="gmodal-section-label" data-i18n="calc_method_title">Metode Pencocokan</strong>
                         <span class="gmodal-method-value" data-i18n="calc_method_desc">TF-IDF + Cosine Similarity</span>
                     </div>
                 </div>
@@ -634,6 +664,6 @@
     </button>
 
     <script defer src="https://code.jquery.com/jquery-3.6.0.min.js" integrity="sha384-vtXRMe3mGCbOeY7l30aIg8H9p3GdeSe4IFlP6G8JMa7o7lXvnz3GFKzPxzJdPfGK" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.28"></script>
+    <script defer src="{{ url_for('static', filename='js/app.js') }}?v=2.31"></script>
 </body>
 </html>

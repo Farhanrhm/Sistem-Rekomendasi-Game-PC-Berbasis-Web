@@ -1690,8 +1690,10 @@ def home() -> Union[Response, str, Tuple[str, int]]:
                 error_type = 'model_unavailable'
                 status_code = 503
             elif isinstance(result, dict) and result.get('fuzzy_suggestions'):
+                error_type = 'not_found'
                 suggestions = result['fuzzy_suggestions']
             else:
+                error_type = 'not_found'
                 suggestions = popular_suggestions
         else:
             target_game = result['target_game']
@@ -1916,7 +1918,7 @@ def bad_request_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """Handle malformed requests safely without leaking internals."""
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Permintaan tidak valid.'}), 400
-    return render_template('index.html', error="Permintaan tidak valid."), 400
+    return render_template('index.html', error="Permintaan tidak valid.", error_type='bad_request'), 400
 
 
 @app.errorhandler(413)
@@ -1924,7 +1926,7 @@ def payload_too_large_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """Handle oversized request payloads cleanly."""
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Ukuran payload melebihi batas maksimum yang diizinkan.'}), 413
-    return render_template('index.html', error="Ukuran permintaan terlalu besar."), 413
+    return render_template('index.html', error="Ukuran permintaan terlalu besar.", error_type='payload_too_large'), 413
 
 
 @app.errorhandler(429)
@@ -1939,7 +1941,11 @@ def ratelimit_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Batas permintaan terlampaui. Silakan tunggu 1 menit.'}), 429
-    return render_template('index.html', error="Batas permintaan pencarian terlampaui. Silakan tunggu 1 menit."), 429
+    return render_template(
+        'index.html',
+        error="Batas permintaan pencarian terlampaui. Silakan tunggu 1 menit.",
+        error_type='rate_limited'
+    ), 429
 
 
 @app.errorhandler(500)
@@ -1954,7 +1960,11 @@ def internal_error_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Terjadi kesalahan internal peladen.'}), 500
-    return render_template('index.html', error="Terjadi kesalahan internal peladen saat mengolah rekomendasi."), 500
+    return render_template(
+        'index.html',
+        error="Terjadi kesalahan internal peladen saat mengolah rekomendasi.",
+        error_type='server_error'
+    ), 500
 
 
 @app.errorhandler(405)
@@ -1962,7 +1972,7 @@ def method_not_allowed_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """Handle unsupported HTTP methods without leaking default Werkzeug HTML."""
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Metode HTTP tidak diizinkan untuk endpoint ini.'}), 405
-    return render_template('index.html', error="Metode HTTP tidak diizinkan."), 405
+    return render_template('index.html', error="Metode HTTP tidak diizinkan.", error_type='method_not_allowed'), 405
 
 
 @app.errorhandler(415)
@@ -1970,7 +1980,11 @@ def unsupported_media_type_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """Handle unsupported Content-Type payloads cleanly."""
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Tipe konten permintaan tidak didukung.'}), 415
-    return render_template('index.html', error="Tipe konten permintaan tidak didukung."), 415
+    return render_template(
+        'index.html',
+        error="Tipe konten permintaan tidak didukung.",
+        error_type='unsupported_media_type'
+    ), 415
 
 
 @app.errorhandler(503)
@@ -2000,7 +2014,7 @@ def not_found_handler(e: Any) -> Tuple[Union[Response, str], int]:
     """
     if request.path.startswith('/api/'):
         return jsonify({'status': 'error', 'message': 'Endpoint tidak ditemukan.'}), 404
-    return render_template('index.html', error="Halaman tidak ditemukan."), 404
+    return render_template('index.html', error="Halaman tidak ditemukan.", error_type='page_not_found'), 404
 
 
 if __name__ == '__main__':
