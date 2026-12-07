@@ -1272,6 +1272,123 @@ $(document).ready(function() {
     // Rotasi otomatis setiap kali halaman di-refresh
     renderSpotlightCards();
 
+    // =========================================================================
+    // 3.6 INDEPENDENT QUICK-PICK SUGGESTIONS (EMPTY STATE ROTATION)
+    // =========================================================================
+    const QUICK_PICK_STORAGE_KEY = 'lf-last-quick-picks';
+
+    // Exact catalog titles across genres, independent from SPOTLIGHT_POOL
+    const QUICK_PICK_TITLES = [
+        "Hades",
+        "Stardew Valley",
+        "Hollow Knight",
+        "The Witcher 3: Wild Hunt",
+        "Terraria",
+        "Portal 2",
+        "Subnautica",
+        "Celeste",
+        "Slay the Spire",
+        "Dead Cells",
+        "Factorio",
+        "RimWorld",
+        "Cities: Skylines",
+        "Cuphead",
+        "Left 4 Dead 2",
+        "Cyberpunk 2077",
+        "ELDEN RING",
+        "Baldur's Gate 3",
+        "Sekiro™: Shadows Die Twice - GOTY Edition",
+        "Outer Wilds",
+        "Red Dead Redemption 2",
+        "Disco Elysium - The Final Cut",
+        "Valheim",
+        "Deep Rock Galactic",
+        "Balatro",
+        "Frostpunk",
+        "Monster Hunter: World",
+        "Persona 5 Royal",
+        "DOOM Eternal",
+        "It Takes Two"
+    ];
+
+    function safeSessionGet(key) {
+        try {
+            return window.sessionStorage.getItem(key);
+        } catch (err) {
+            return null;
+        }
+    }
+
+    function safeSessionSet(key, value) {
+        try {
+            window.sessionStorage.setItem(key, value);
+        } catch (err) {
+            // Private browsing or blocked storage: ignore silently
+        }
+    }
+
+    function shuffleTitles(list) {
+        const arr = list.slice();
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = arr[i];
+            arr[i] = arr[j];
+            arr[j] = tmp;
+        }
+        return arr;
+    }
+
+    function readLastQuickPicks() {
+        const raw = safeSessionGet(QUICK_PICK_STORAGE_KEY);
+        if (!raw) return [];
+        try {
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            return parsed.filter(item => typeof item === 'string' && item.trim() !== '');
+        } catch (err) {
+            return [];
+        }
+    }
+
+    function selectQuickPickTitles(count) {
+        const lastShownSet = new Set(readLastQuickPicks());
+        let candidates = QUICK_PICK_TITLES.filter(title => !lastShownSet.has(title));
+
+        if (candidates.length < count) {
+            // Keep unseen titles first if pool ever shrinks below 2 * count
+            const seenRemainder = shuffleTitles(
+                QUICK_PICK_TITLES.filter(title => lastShownSet.has(title))
+            );
+            candidates = shuffleTitles(candidates).concat(seenRemainder);
+            return candidates.slice(0, count);
+        }
+
+        return shuffleTitles(candidates).slice(0, count);
+    }
+
+    function renderEmptySuggestionChips() {
+        const chipEls = document.querySelectorAll('.empty-suggestions-wrap .suggestion-chip[data-suggestion-game]');
+        if (!chipEls.length) return;
+
+        const selected = selectQuickPickTitles(chipEls.length);
+        safeSessionSet(QUICK_PICK_STORAGE_KEY, JSON.stringify(selected));
+
+        const activeLang = normalizeLang(safeStorageGet('lf-lang') || currentLang);
+        const tipTpl = getI18nValue(activeLang, 'spotlight-card-title')
+            || (activeLang === 'en' ? 'Find recommendations for {title}' : 'Cari rekomendasi {title}');
+
+        chipEls.forEach(function(chipEl, idx) {
+            const title = selected[idx];
+            if (!title) return;
+            chipEl.textContent = title;
+            chipEl.setAttribute('href', `/?q=${encodeURIComponent(title)}`);
+            chipEl.dataset.suggestionGame = title;
+            chipEl.setAttribute('title', tipTpl.replace('{title}', title));
+        });
+    }
+
+    renderEmptySuggestionChips();
+
     // 4. NON-BLOCKING SKELETON TRANSITION
     window.addEventListener('pageshow', function(e) {
         if (e.persisted && $(".skeleton-card-wrapper").length > 0) {
