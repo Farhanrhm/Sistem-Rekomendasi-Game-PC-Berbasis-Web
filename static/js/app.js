@@ -1114,7 +1114,7 @@ function attachCustomSelect(selectEl, options = {}) {
             return;
         }
         const viewportH = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 600;
-        const triggerWidth = rect.width;
+        const viewportW = window.innerWidth || 375;
 
         const spaceBelow = viewportH - rect.bottom - 10;
         const spaceAbove = rect.top - 10;
@@ -1123,20 +1123,27 @@ function attachCustomSelect(selectEl, options = {}) {
         const maxH = Math.max(120, Math.min(280, Math.floor(availSpace)));
 
         menu.style.maxHeight = `${maxH}px`;
-        menu.style.width = `${triggerWidth}px`;
-        menu.style.minWidth = `${triggerWidth}px`;
-        menu.style.maxWidth = `${triggerWidth}px`;
-        menu.style.left = `${rect.left + window.scrollX}px`;
+        menu.style.minWidth = `${rect.width}px`;
+        menu.style.width = '';
+        menu.style.maxWidth = '';
+
+        menu.style.visibility = 'hidden';
+        menu.classList.add('show');
+        const actualW = menu.offsetWidth || rect.width;
+        let targetLeft = rect.left;
+        if (selectEl.id === 'sort-grid' || targetLeft + actualW > viewportW - 16) {
+            targetLeft = Math.max(16, rect.right - actualW);
+        }
+        targetLeft = Math.max(16, Math.min(targetLeft, viewportW - actualW - 16));
+        menu.style.left = `${targetLeft + window.scrollX}px`;
 
         if (openUpward) {
-            menu.style.visibility = 'hidden';
-            menu.classList.add('show');
             const renderedH = Math.min(menu.scrollHeight, maxH);
             menu.style.top = `${Math.max(8, rect.top + window.scrollY - renderedH - 4)}px`;
-            menu.style.visibility = '';
         } else {
             menu.style.top = `${rect.bottom + window.scrollY + 4}px`;
         }
+        menu.style.visibility = '';
     }
 
     function highlightOption(idx) {
